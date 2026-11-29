@@ -436,8 +436,9 @@ function buildHeatmapDiff(priorHeat, currentHeat) {
     if (nowAcc && !wasAcc && (!everBefore || !priorSample)) {
       const pctStr = formatPct1(c.p);
       const tip =
-        "平均準確率超过95%，达到" +
-        (pctStr != null ? pctStr + "%" : "掌握线");
+        "平均準確率达到" +
+        (pctStr != null ? pctStr + "%" : "掌握线") +
+        "，已达标";
       improved.push({
         key: key,
         catId: catId,
