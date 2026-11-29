@@ -402,10 +402,19 @@ function heatCatDisplayRank(catId) {
 /**
  * 热图进步：
  * - 准确率：本月末达标，且（从未达标 everAccurate 未立，或上月末无样本）；防达标线上下抖
- * - 速度：两端均达标，均速提升 ≥3%
+ * - 速度：两端均达标，本月 bestAvgSec 相对上月 bestAvgSec 提升 ≥3%（防当前均速上下抖）
  * - 选取：五栏目各取有进步的最高等级（最多 5）；主选不足 5 时从剩余进步格按难度补到 5（含同栏目较低档）
  * - 陈列：选取完成后再按项目序聚拢（四则→平方→整除→因倍→小数），栏内等级高→低
  */
+function cellBestAvgSec(c) {
+  if (!c) return null;
+  const b = Number(c.bestAvgSec);
+  if (Number.isFinite(b) && b > 0) return b;
+  // 旧盘无 best：达标格用当时 avgSec 回退
+  if (cellIsAccurate(c)) return cellAvgSec(c);
+  return null;
+}
+
 function buildHeatmapDiff(priorHeat, currentHeat) {
   const prev = cellMap(priorHeat);
   const cur = cellMap(currentHeat);
@@ -427,9 +436,8 @@ function buildHeatmapDiff(priorHeat, currentHeat) {
     if (nowAcc && !wasAcc && (!everBefore || !priorSample)) {
       const pctStr = formatPct1(c.p);
       const tip =
-        !priorSample
-          ? "首次达到 " + (pctStr != null ? pctStr + "%" : "掌握线")
-          : "准确率达到 " + (pctStr != null ? pctStr + "%" : "掌握线");
+        "平均準確率超过95%，达到" +
+        (pctStr != null ? pctStr + "%" : "掌握线");
       improved.push({
         key: key,
         catId: catId,
@@ -441,10 +449,10 @@ function buildHeatmapDiff(priorHeat, currentHeat) {
     }
 
     if (nowAcc && wasAcc && priorSample) {
-      const oldSec = cellAvgSec(p);
-      const newSec = cellAvgSec(c);
-      if (oldSec != null && newSec != null && oldSec > newSec && oldSec > 0) {
-        const speedPct = ((oldSec - newSec) / oldSec) * 100;
+      const oldBest = cellBestAvgSec(p);
+      const newBest = cellBestAvgSec(c);
+      if (oldBest != null && newBest != null && oldBest > newBest && oldBest > 0) {
+        const speedPct = ((oldBest - newBest) / oldBest) * 100;
         if (speedPct >= 3) {
           const pctShow = Math.round(speedPct);
           improved.push({

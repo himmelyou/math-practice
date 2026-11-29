@@ -4139,7 +4139,7 @@ app.get("/api/admin/user/:username/monthly-snapshots/:monthKey", (req, res) => {
 });
 
 /**
- * 管理员：不重算热图——补缺月（上月副本）、补缺类、打 everAccurate。
+ * 管理员：不重算热图——补缺月（上月副本）、补缺类、打 everAccurate / bestAvgSec。
  * body.throughMonthKey 可选，默认补到上一完整自然月。
  */
 app.post("/api/admin/maintenance/backfill-monthly-ever-accurate", (req, res) => {

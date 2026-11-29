@@ -48,10 +48,42 @@ function avgSecFromMeanLn(meanLn) {
   return Math.round(sec * 1000) / 1000;
 }
 
+function cellLooksAccurate(c) {
+  return !!(c && (c.accurate === true || (c.p != null && Number(c.p) >= 0.95)));
+}
+
+function cellLooksSampled(c) {
+  return !!(c && c.active && Math.max(0, Math.floor(Number(c.n) || 0)) > 0);
+}
+
+function resolveCellAvgSec(c) {
+  if (!c) return null;
+  const a = Number(c.avgSec);
+  if (Number.isFinite(a) && a > 0 && a < 600) return Math.round(a * 1000) / 1000;
+  return avgSecFromMeanLn(c.meanLnCorrect);
+}
+
+/** carry/旧盘：已有 best，或达标有样本时用当时 avgSec 种子 */
+function carryBestAvgSec(prev) {
+  if (!prev) return null;
+  const b = Number(prev.bestAvgSec);
+  if (Number.isFinite(b) && b > 0 && b < 600) return Math.round(b * 1000) / 1000;
+  if (cellLooksAccurate(prev) && cellLooksSampled(prev)) return resolveCellAvgSec(prev);
+  return null;
+}
+
 function slimCell(c) {
   if (!c || typeof c !== "object") return null;
   const meanLn = numOrNull(c.meanLnCorrect);
   const accurate = !!c.accurate;
+  const avgSec = avgSecFromMeanLn(meanLn);
+  const existingBest = numOrNull(c.bestAvgSec);
+  let bestAvgSec = null;
+  if (existingBest != null && existingBest > 0 && existingBest < 600) {
+    bestAvgSec = Math.round(existingBest * 1000) / 1000;
+  } else if (accurate && avgSec != null) {
+    bestAvgSec = avgSec;
+  }
   return {
     levelIndex: Math.max(0, Math.floor(Number(c.levelIndex) || 0)),
     active: !!c.active,
@@ -59,11 +91,13 @@ function slimCell(c) {
     p: numOrNull(c.p),
     timePct: numOrNull(c.timePct),
     meanLnCorrect: meanLn,
-    avgSec: avgSecFromMeanLn(meanLn),
+    avgSec: avgSec,
     tooSlow: c.tooSlow === true ? true : c.tooSlow === false ? false : null,
     accurate: accurate,
     /** 历史上是否曾达标；写快照时再与上月合并，不追溯旧盘 */
     everAccurate: accurate || c.everAccurate === true,
+    /** 达标有样本时的历史最快均速；写快照时再与 carry 取 min */
+    bestAvgSec: bestAvgSec,
     fluent: !!c.fluent,
   };
 }
@@ -112,6 +146,51 @@ function stampEverAccurateOnHeatmap(heatmap, carryHeatmap) {
     });
   });
   return heat;
+}
+
+/**
+ * 打 bestAvgSec：达标有样本时与 carry 取更快者；否则只继承。
+ * 就地改 cells；返回同一 heatmap。
+ */
+function stampBestAvgSecOnHeatmap(heatmap, carryHeatmap) {
+  const heat = heatmap && typeof heatmap === "object" ? heatmap : null;
+  if (!heat) return heatmap;
+  const carry = heatmapCellIndex(carryHeatmap);
+  Object.keys(heat).forEach(function (catId) {
+    const block = heat[catId];
+    if (!block || !Array.isArray(block.cells)) return;
+    block.cells = block.cells.map(function (c) {
+      if (!c || typeof c !== "object") return c;
+      const prev = carry[heatCellKey(catId, c.levelIndex)];
+      const carryBest = carryBestAvgSec(prev);
+      let curSec = null;
+      if (cellLooksAccurate(c) && cellLooksSampled(c)) curSec = resolveCellAvgSec(c);
+      let best = null;
+      if (curSec != null && carryBest != null) best = Math.min(curSec, carryBest);
+      else if (curSec != null) best = curSec;
+      else best = carryBest;
+      const selfBest = Number(c.bestAvgSec);
+      if (Number.isFinite(selfBest) && selfBest > 0 && selfBest < 600) {
+        best = best != null ? Math.min(best, selfBest) : selfBest;
+      }
+      const rounded =
+        best != null && Number.isFinite(best) && best > 0
+          ? Math.round(best * 1000) / 1000
+          : null;
+      if (c.bestAvgSec === rounded || (c.bestAvgSec == null && rounded == null)) return c;
+      const next = Object.assign({}, c);
+      next.bestAvgSec = rounded;
+      return next;
+    });
+  });
+  return heat;
+}
+
+/** upsert / 回填：everAccurate + bestAvgSec 一并打 */
+function stampHeatmapHighWaterOnHeatmap(heatmap, carryHeatmap) {
+  stampEverAccurateOnHeatmap(heatmap, carryHeatmap);
+  stampBestAvgSecOnHeatmap(heatmap, carryHeatmap);
+  return heatmap;
 }
 
 /** YYYY-MM 的上一自然月 */
@@ -671,6 +750,9 @@ module.exports = {
   slimCategoryBlock,
   heatmapCellIndex,
   stampEverAccurateOnHeatmap,
+  stampBestAvgSecOnHeatmap,
+  stampHeatmapHighWaterOnHeatmap,
+  carryBestAvgSec,
   previousMonthKey,
   nextMonthKey,
   cloneJson,

@@ -5,7 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 const {
-  stampEverAccurateOnHeatmap,
+  stampHeatmapHighWaterOnHeatmap,
   previousMonthKey,
   nextMonthKey,
   cloneJson,
@@ -134,7 +134,10 @@ function createMonthlySnapshotStore(opts) {
           : null;
     // replaceHeatmap 旧义=只留 patch；现改为「继承 + 覆盖 patch 类」，避免抹掉未打类
     let nextHeat = overlay ? mergeHeatmapCarryForward(baseHeat, overlay) : baseHeat;
-    nextHeat = stampEverAccurateOnHeatmap(nextHeat, mergeHeatmapCarryForward(priorHeat, prevHeat));
+    nextHeat = stampHeatmapHighWaterOnHeatmap(
+      nextHeat,
+      mergeHeatmapCarryForward(priorHeat, prevHeat)
+    );
 
     const nextProgress =
       payload.progress && typeof payload.progress === "object"
@@ -211,6 +214,24 @@ function createMonthlySnapshotStore(opts) {
     return n;
   }
 
+  /** 用于回填脏检测：bestAvgSec 指纹 */
+  function bestAvgSecFingerprint(heatmap) {
+    const parts = [];
+    const heat = heatmap && typeof heatmap === "object" ? heatmap : {};
+    Object.keys(heat)
+      .sort()
+      .forEach(function (catId) {
+        const cells = heat[catId] && Array.isArray(heat[catId].cells) ? heat[catId].cells : [];
+        cells.forEach(function (c) {
+          if (!c) return;
+          const li = Math.max(0, Math.floor(Number(c.levelIndex) || 0));
+          const b = c.bestAvgSec != null && Number.isFinite(Number(c.bestAvgSec)) ? Number(c.bestAvgSec) : "";
+          parts.push(catId + ":" + li + "=" + b);
+        });
+      });
+    return parts.join("|");
+  }
+
   function listMonthKeysInclusive(fromKey, toKey) {
     if (!isValidMonthKey(fromKey) || !isValidMonthKey(toKey) || fromKey > toKey) return [];
     const out = [];
@@ -231,7 +252,7 @@ function createMonthlySnapshotStore(opts) {
   }
 
   /**
-   * 不重算热图：补缺月（上月副本）、补本月缺失类（从上月继承）、再打 everAccurate。
+   * 不重算热图：补缺月（上月副本）、补本月缺失类（从上月继承）、再打 everAccurate / bestAvgSec。
    * @param {string} username
    * @param {{ throughMonthKey?: string }} [opts] 补齐到该月（含）；默认=已有最大月
    */
@@ -306,14 +327,17 @@ function createMonthlySnapshotStore(opts) {
         row.heatmap && typeof row.heatmap === "object" ? row.heatmap : {};
       const beforeCats = countHeatCategories(heat);
       const beforeEver = countEverAccurateTrue(heat);
+      const beforeBestFp = bestAvgSecFingerprint(heat);
       const merged = mergeHeatmapCarryForward(carryHeat, heat);
-      stampEverAccurateOnHeatmap(merged, carryHeat);
+      stampHeatmapHighWaterOnHeatmap(merged, carryHeat);
       const afterCats = countHeatCategories(merged);
       const afterEver = countEverAccurateTrue(merged);
+      const afterBestFp = bestAvgSecFingerprint(merged);
       const filled = Math.max(0, afterCats - beforeCats);
       const gainedEver = Math.max(0, afterEver - beforeEver);
+      const bestChanged = beforeBestFp !== afterBestFp;
 
-      if (filled > 0 || gainedEver > 0 || rowDirty) {
+      if (filled > 0 || gainedEver > 0 || bestChanged || rowDirty) {
         row.heatmap = merged;
         if (!row.progress || typeof row.progress !== "object" || !Object.keys(row.progress).length) {
           if (carryProgress && Object.keys(carryProgress).length) {
@@ -379,7 +403,7 @@ function createMonthlySnapshotStore(opts) {
   }
 
   /**
-   * 全体：补缺月/缺类 + everAccurate（不重算热图）。
+   * 全体：补缺月/缺类 + everAccurate / bestAvgSec（不重算热图）。
    * @param {{ throughMonthKey?: string }} [opts]
    */
   function backfillHeatmapCarryAll(opts) {
@@ -407,7 +431,7 @@ function createMonthlySnapshotStore(opts) {
       cellsNewlyTrue: cellsNewlyTrue,
       users: users,
       throughMonthKey: opts.throughMonthKey || null,
-      note: "不重算热图：缺月用上月副本、缺类继承上月，并打 everAccurate",
+      note: "不重算热图：缺月用上月副本、缺类继承上月，并打 everAccurate / bestAvgSec",
     };
   }
 
