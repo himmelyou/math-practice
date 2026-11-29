@@ -215,9 +215,20 @@
     dom().psQuestionSubtext.style.display = "none";
   }
 
+  function isPsFinishedUi() {
+    const card = document.getElementById("ps-game-card");
+    return !!(card && card.classList.contains("game-over-active"));
+  }
+
+  function psStatusStripLevelIndex() {
+    return isPsFinishedUi() ? psRunStartLevel : psLevel;
+  }
+
   function syncPsLevelTexts() {
     if (dom().psCurrentLevelName) dom().psCurrentLevelName.textContent = "L" + (psLevel + 1);
-    if (dom().psLevelText) dom().psLevelText.textContent = "L" + (psLevel + 1);
+    if (dom().psLevelText) {
+      dom().psLevelText.textContent = "L" + (psStatusStripLevelIndex() + 1);
+    }
     if (dom().psLevelDesc && dom().psStartRow && dom().psStartRow.style.display !== "none") {
       const lk = "ps.level.L" + (psLevel + 1);
       const desc = t(lk) || "";
@@ -774,6 +785,7 @@
       await deps.finishDailyTaskSettlement({
         abandoned: false,
         attempts: psAttempts.slice(),
+        durationSec: durationSec,
         mountEl: mount,
         hideEls: dom().psGameOverPanel ? [dom().psGameOverPanel] : [],
       });
@@ -839,6 +851,7 @@
       void deps.finishDailyTaskSettlement({
         abandoned: true,
         attempts: psAttempts.slice(),
+        durationSec: durationSec,
         mountEl: mount,
         hideEls: dom().psGameOverPanel ? [dom().psGameOverPanel] : [],
       });

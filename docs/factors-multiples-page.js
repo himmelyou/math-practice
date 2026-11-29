@@ -169,9 +169,19 @@
     }
   }
 
+  function isFmFinishedUi() {
+    const finished = document.getElementById("fm-panel-finished");
+    return !!(finished && finished.style.display !== "none");
+  }
+
+  /** 结算态顶栏显示本局开局关，避免被「下一关推荐」覆盖 */
+  function fmStatusStripLevelIndex() {
+    return isFmFinishedUi() ? fmRunStartLevel : fmLevel;
+  }
+
   function syncFmLevelTexts() {
     const label = levelLabel(fmLevel);
-    if (dom().fmLevelText) dom().fmLevelText.textContent = label;
+    if (dom().fmLevelText) dom().fmLevelText.textContent = levelLabel(fmStatusStripLevelIndex());
     if (dom().fmCurrentLevelName) dom().fmCurrentLevelName.textContent = label;
     if (dom().fmIdleLevelName) dom().fmIdleLevelName.textContent = label;
     const lk = "fm.level.L" + (fmLevel + 1);
@@ -290,7 +300,7 @@
       dom().fmScoreText.textContent = playing ? "--" : String(fmScore);
     }
     if (dom().fmWrongText) dom().fmWrongText.textContent = String(fmWrongCount);
-    if (dom().fmLevelText) dom().fmLevelText.textContent = levelLabel(fmLevel);
+    if (dom().fmLevelText) dom().fmLevelText.textContent = levelLabel(fmStatusStripLevelIndex());
     if (dom().fmElapsed) {
       const sec = fmStartTs ? Math.floor((Date.now() - fmStartTs) / 1000) : 0;
       dom().fmElapsed.textContent = formatElapsedSec(sec);
@@ -962,6 +972,7 @@
       await deps.finishDailyTaskSettlement({
         abandoned: false,
         attempts: fmAttempts.slice(),
+        durationSec: durationSec,
         mountEl: mount,
         hideEls: inner ? [inner] : [],
       });
@@ -1026,6 +1037,7 @@
       void deps.finishDailyTaskSettlement({
         abandoned: true,
         attempts: fmAttempts.slice(),
+        durationSec: durationSec,
         mountEl: mount,
         hideEls: inner ? [inner] : [],
       });

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Number Sense Lab</title>
   <script src="config.js?v=43"></script>
-  <script src="shared/app-version.js?v=143"></script>
+  <script src="shared/app-version.js?v=144"></script>
   <style>
     :root {
       --bg: #e6f3ff;
@@ -6007,11 +6007,11 @@
   <script src="shared/special-mode-run-outcome.js?v=52"></script>
   <script src="shared/monthly-report-fake.js?v=23"></script>
   <script src="achievements-client.js?v=9"></script>
-  <script src="perfect-square-page.js?v=56"></script>
+  <script src="perfect-square-page.js?v=57"></script>
   <script src="memory-training-page.js?v=2"></script>
-  <script src="divisibility-page.js?v=22"></script>
-  <script src="factors-multiples-page.js?v=8"></script>
-  <script src="decimal-page.js?v=22"></script>
+  <script src="divisibility-page.js?v=23"></script>
+  <script src="factors-multiples-page.js?v=9"></script>
+  <script src="decimal-page.js?v=23"></script>
   <script>
     // ====== 后台管理面板（Admin Panel）DOM ======
     // 管理面板插入到body最底部
@@ -7661,7 +7661,21 @@
       }
     }
 
-    function summarizeDailyTaskAttempts(attempts, levelIndex) {
+    /**
+     * 与 buildSingleLevelSpeedMeta 对齐：整除 / 拆括号 / 因倍 Y1–Y2 用整局时长÷题数；
+     * 其余填空/四则用答对几何均。
+     */
+    function dailyTaskSettlementUsesWallClock(action, levelIndex) {
+      const a = String(action || "");
+      if (a === "divisibility" || a === "expandBrackets") return true;
+      if (a === "factorsMultiples" && levelIndex != null && Number.isFinite(Number(levelIndex))) {
+        return Math.floor(Number(levelIndex)) <= 1;
+      }
+      return false;
+    }
+
+    function summarizeDailyTaskAttempts(attempts, levelIndex, opts) {
+      opts = opts || {};
       const list = Array.isArray(attempts) ? attempts : [];
       let filtered = list;
       if (levelIndex != null && Number.isFinite(Number(levelIndex))) {
@@ -7686,9 +7700,16 @@
           lnN += 1;
         }
       });
+      let avgSec = lnN > 0 ? Math.exp(lnSum / lnN) / 1000 : null;
+      if (opts.wallClockPerQuestion) {
+        const dur = Number(opts.durationSec);
+        if (Number.isFinite(dur) && dur > 0 && n > 0) {
+          avgSec = dur / n;
+        }
+      }
       return {
         p: n > 0 ? correct / n : null,
-        avgSec: lnN > 0 ? Math.exp(lnSum / lnN) / 1000 : null,
+        avgSec: avgSec,
         n: n,
         correct: correct,
       };
@@ -7863,9 +7884,13 @@
       ) {
         levelFilter = dailyTaskPlay.levelIndex;
       }
+      const action = dailyTaskPlay && dailyTaskPlay.action;
       const runStats =
         opts.runStats ||
-        summarizeDailyTaskAttempts(opts.attempts || currentRunAttempts, levelFilter);
+        summarizeDailyTaskAttempts(opts.attempts || currentRunAttempts, levelFilter, {
+          wallClockPerQuestion: dailyTaskSettlementUsesWallClock(action, levelFilter),
+          durationSec: opts.durationSec,
+        });
       const provisional = provisionalDailyTaskFollow(!!opts.abandoned, runStats);
       paintDailyTaskSettlement(provisional, !!opts.abandoned, runStats);
 
@@ -10782,9 +10807,20 @@
       dom.expandQuestionSubtext.style.display = "none";
     }
 
+    function isExpandFinishedUi() {
+      const card = document.getElementById("expand-game-card");
+      return !!(card && card.classList.contains("game-over-active"));
+    }
+
+    function expandStatusStripLevelIndex() {
+      return isExpandFinishedUi() ? expandRunStartLevel : expandLevel;
+    }
+
     function syncExpandLevelTexts() {
       if (dom.expandCurrentLevelName) dom.expandCurrentLevelName.textContent = `L${expandLevel + 1}`;
-      if (dom.expandLevelText) dom.expandLevelText.textContent = `L${expandLevel + 1}`;
+      if (dom.expandLevelText) {
+        dom.expandLevelText.textContent = `L${expandStatusStripLevelIndex() + 1}`;
+      }
       if (dom.expandLevelDesc && dom.expandStartRow && dom.expandStartRow.style.display !== "none") {
         const lk = `expand.level.L${expandLevel + 1}`;
         const desc = t(lk) || "";
@@ -11182,6 +11218,7 @@
         await finishDailyTaskSettlement({
           abandoned: false,
           attempts: expandAttempts.slice(),
+          durationSec: durationSec,
           mountEl: card,
           hideEls: [dom.expandGameOverPanel].filter(Boolean),
         });
@@ -14409,12 +14446,15 @@
         if (dom.expandGoDurationLabel) dom.expandGoDurationLabel.textContent = t("expand.end.time");
         if (dom.expandGoDuration) dom.expandGoDuration.textContent = "-";
         if (dom.expandGoScoreLabel) dom.expandGoScoreLabel.textContent = t("expand.end.level");
-        if (dom.expandGoScore) dom.expandGoScore.textContent = `L${expandLevel + 1}`;
+        if (dom.expandGoScore) {
+          dom.expandGoScore.textContent = `L${expandRunStartLevel + 1}`;
+        }
         if (dom.expandGoWrongLabel) dom.expandGoWrongLabel.textContent = t("expand.end.wrong");
         if (dom.expandGoWrong) dom.expandGoWrong.textContent = String(expandWrongCount);
         if (dom.expandGoResultLabel) dom.expandGoResultLabel.textContent = t("expand.end.result");
         if (dom.expandGoResult) dom.expandGoResult.textContent = t("expand.go.abandoned");
         if (dom.expandPlayAgainBtn) dom.expandPlayAgainBtn.style.display = "";
+        syncExpandLevelTexts();
         updateGlobalBackButtonState();
         renderExpandBracketsRecentRuns();
         if (isDailyTaskPlay()) {
@@ -14422,6 +14462,7 @@
           void finishDailyTaskSettlement({
             abandoned: true,
             attempts: expandAttempts.slice(),
+            durationSec: durationSec,
             mountEl: card,
             hideEls: [dom.expandGameOverPanel].filter(Boolean),
           });

@@ -154,9 +154,19 @@
     }
   }
 
+  function isDivFinishedUi() {
+    const finished = document.getElementById("div-panel-finished");
+    return !!(finished && finished.style.display !== "none");
+  }
+
+  /** 结算态顶栏显示本局开局关，避免被「下一关推荐」盖成 L5 等 */
+  function divStatusStripLevelIndex() {
+    return isDivFinishedUi() ? divRunStartLevel : divLevel;
+  }
+
   function syncDivLevelTexts() {
     const label = levelLabel(divLevel);
-    if (dom().divLevelText) dom().divLevelText.textContent = label;
+    if (dom().divLevelText) dom().divLevelText.textContent = levelLabel(divStatusStripLevelIndex());
     if (dom().divCurrentLevelName) dom().divCurrentLevelName.textContent = label;
     if (dom().divIdleLevelName) dom().divIdleLevelName.textContent = label;
     const lk = "div.level.L" + (divLevel + 1);
@@ -228,7 +238,7 @@
       dom().divScoreText.textContent = playing ? "--" : String(divScore);
     }
     if (dom().divWrongText) dom().divWrongText.textContent = String(divWrongCount);
-    if (dom().divLevelText) dom().divLevelText.textContent = levelLabel(divLevel);
+    if (dom().divLevelText) dom().divLevelText.textContent = levelLabel(divStatusStripLevelIndex());
     if (dom().divElapsed) {
       const sec = divStartTs ? Math.floor((Date.now() - divStartTs) / 1000) : 0;
       dom().divElapsed.textContent = formatElapsedSec(sec);
@@ -839,6 +849,7 @@
       await deps.finishDailyTaskSettlement({
         abandoned: false,
         attempts: divAttempts.slice(),
+        durationSec: durationSec,
         mountEl: mount,
         hideEls: inner ? [inner] : [],
       });
@@ -905,6 +916,7 @@
       void deps.finishDailyTaskSettlement({
         abandoned: true,
         attempts: divAttempts.slice(),
+        durationSec: durationSec,
         mountEl: mount,
         hideEls: inner ? [inner] : [],
       });
