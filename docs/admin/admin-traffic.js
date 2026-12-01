@@ -430,6 +430,12 @@
       barRowsHtml(d.depthDistribution, 'users') +
       '</div></div>' +
       '</div>' +
+      '<div class="jml-traffic-section">' +
+      '<h3 class="jml-traffic-h3">累计活跃天数分布</h3>' +
+      '<p class="muted jml-traffic-hint">注册以来有对局的中国日历日去重；随上方范围筛选项（全体/VIP、排除测试）变化。</p>' +
+      '<div class="jml-traffic-bars">' +
+      barRowsHtml(d.lifetimeDepthDistribution, 'users') +
+      '</div></div>' +
       '<div class="jml-traffic-split">' +
       '<div class="jml-traffic-section">' +
       '<h3 class="jml-traffic-h3">窗口内最活跃 Top 10</h3>' +

@@ -40,6 +40,29 @@ const DEPTH_BUCKETS = [
   { id: "21-30", label: "21–30 天", min: 21, max: 30 },
 ];
 
+/** 注册以来累计活跃天（中国日历日去重）人数分布 */
+const LIFETIME_DEPTH_BUCKETS = [
+  { id: "0", label: "0 天", min: 0, max: 0 },
+  { id: "1", label: "1 天", min: 1, max: 1 },
+  { id: "2-3", label: "2–3 天", min: 2, max: 3 },
+  { id: "4-7", label: "4–7 天", min: 4, max: 7 },
+  { id: "8-14", label: "8–14 天", min: 8, max: 14 },
+  { id: "15-30", label: "15–30 天", min: 15, max: 30 },
+  { id: "31-60", label: "31–60 天", min: 31, max: 60 },
+  { id: "61+", label: "61+ 天", min: 61, max: Infinity },
+];
+
+function bucketCount(buckets, countsObj, value) {
+  const v = Math.max(0, Math.floor(Number(value) || 0));
+  for (let i = 0; i < buckets.length; i += 1) {
+    const b = buckets[i];
+    if (v >= b.min && v <= b.max) {
+      countsObj[b.id] = (countsObj[b.id] || 0) + 1;
+      return;
+    }
+  }
+}
+
 function normalizeMode(mode) {
   const m = String(mode || "").trim();
   if (m === "level") return "level";
@@ -141,6 +164,10 @@ function buildTrafficStats(options) {
   DEPTH_BUCKETS.forEach((b) => {
     depthCounts[b.id] = 0;
   });
+  const lifetimeDepthCounts = Object.create(null);
+  LIFETIME_DEPTH_BUCKETS.forEach((b) => {
+    lifetimeDepthCounts[b.id] = 0;
+  });
 
   let totalUsers = 0;
   let vipUsers = 0;
@@ -184,6 +211,7 @@ function buildTrafficStats(options) {
 
     const activeDaysIn30 = Object.create(null);
     const activeDaysInWindow = Object.create(null);
+    const lifetimeActiveDays = Object.create(null);
     let runsInWindowForUser = 0;
     let lastTs = Number(u.lastGameTs) || 0;
     let hasAnyCountedRun = false;
@@ -199,6 +227,8 @@ function buildTrafficStats(options) {
       if (!key) return;
       const ageFromToday = daysBetweenDateKeys(key, todayKey);
       if (ageFromToday == null || ageFromToday < 0) return;
+
+      lifetimeActiveDays[key] = true;
 
       const mode = normalizeMode(r.mode);
 
@@ -239,6 +269,8 @@ function buildTrafficStats(options) {
       }
     }
     if (!bucketed && depth > 30) depthCounts["21-30"] += 1;
+
+    bucketCount(LIFETIME_DEPTH_BUCKETS, lifetimeDepthCounts, countKeys(lifetimeActiveDays));
 
     if (runsInWindowForUser > 0) {
       topActive.push({
@@ -297,6 +329,12 @@ function buildTrafficStats(options) {
     users: depthCounts[b.id] || 0,
   }));
 
+  const lifetimeDepthDistribution = LIFETIME_DEPTH_BUCKETS.map((b) => ({
+    id: b.id,
+    label: b.label,
+    users: lifetimeDepthCounts[b.id] || 0,
+  }));
+
   return {
     builtAt: nowMs,
     todayKey,
@@ -306,7 +344,7 @@ function buildTrafficStats(options) {
     scope,
     excludeTesters,
     note:
-      "活跃=当天至少完成 1 局（中国时区）；不含仅打开页面/登录未练。新增优先用 createdAt，旧账号可回退为首次对局日。趋势图与窗口内明细止于昨天（完整日），上方今日 KPI 仍含当天。",
+      "活跃=当天至少完成 1 局（中国时区）；不含仅打开页面/登录未练。新增优先用 createdAt，旧账号可回退为首次对局日。趋势图与窗口内明细止于昨天（完整日），上方今日 KPI 仍含当天。累计活跃天=注册以来去重日历日。",
     kpi: {
       dau: countKeys(dauToday),
       dauYesterday,
@@ -331,6 +369,7 @@ function buildTrafficStats(options) {
     series,
     modeBreakdown,
     depthDistribution,
+    lifetimeDepthDistribution,
     topActive: topActive.slice(0, 10),
     churnList: churnCandidates.slice(0, 20),
   };
@@ -340,4 +379,6 @@ module.exports = {
   buildTrafficStats,
   MODE_ORDER,
   MODE_LABELS,
+  DEPTH_BUCKETS,
+  LIFETIME_DEPTH_BUCKETS,
 };
