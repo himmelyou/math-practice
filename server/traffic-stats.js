@@ -40,16 +40,18 @@ const DEPTH_BUCKETS = [
   { id: "21-30", label: "21–30 天", min: 21, max: 30 },
 ];
 
-/** 注册以来累计活跃天（中国日历日去重）人数分布 */
+/** 注册以来累计活跃天（中国日历日去重）人数分布：每 7 天一根柱 */
 const LIFETIME_DEPTH_BUCKETS = [
-  { id: "0", label: "0 天", min: 0, max: 0 },
-  { id: "1", label: "1 天", min: 1, max: 1 },
-  { id: "2-3", label: "2–3 天", min: 2, max: 3 },
-  { id: "4-7", label: "4–7 天", min: 4, max: 7 },
-  { id: "8-14", label: "8–14 天", min: 8, max: 14 },
-  { id: "15-30", label: "15–30 天", min: 15, max: 30 },
-  { id: "31-60", label: "31–60 天", min: 31, max: 60 },
-  { id: "61+", label: "61+ 天", min: 61, max: Infinity },
+  { id: "0-6", label: "0–6 天", min: 0, max: 6 },
+  { id: "7-13", label: "7–13 天", min: 7, max: 13 },
+  { id: "14-20", label: "14–20 天", min: 14, max: 20 },
+  { id: "21-27", label: "21–27 天", min: 21, max: 27 },
+  { id: "28-34", label: "28–34 天", min: 28, max: 34 },
+  { id: "35-41", label: "35–41 天", min: 35, max: 41 },
+  { id: "42-48", label: "42–48 天", min: 42, max: 48 },
+  { id: "49-55", label: "49–55 天", min: 49, max: 55 },
+  { id: "56-62", label: "56–62 天", min: 56, max: 62 },
+  { id: "63+", label: "63+ 天", min: 63, max: Infinity },
 ];
 
 function bucketCount(buckets, countsObj, value) {
