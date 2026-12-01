@@ -161,20 +161,36 @@
 
   function resolvePsRunOutcome(startLevel, wrongCount, unlockedMaxBefore) {
     const R = global.JmlSpecialModeRunOutcome;
+    let outcome;
     if (!R || typeof R.resolve !== "function") {
-      return {
+      outcome = {
         resultKey: "keepGoing",
         savedCurrent: startLevel,
         savedUnlockedMax: unlockedMaxBefore,
         playAgainLevel: startLevel,
       };
+    } else {
+      outcome = R.resolve({
+        startLevel: startLevel,
+        wrongCount: wrongCount,
+        unlockedMaxBefore: unlockedMaxBefore,
+        maxLevel: psMaxLevel(),
+      });
     }
-    return R.resolve({
-      startLevel: startLevel,
-      wrongCount: wrongCount,
-      unlockedMaxBefore: unlockedMaxBefore,
-      maxLevel: psMaxLevel(),
-    });
+    // L1 错≤1：一次解锁到 L4（可选手动跳过 L2/L3）；不解到通关位 maxLevel+1
+    const start = Math.max(0, Math.floor(Number(startLevel) || 0));
+    const wrong = Math.max(0, Math.floor(Number(wrongCount) || 0));
+    if (start === 0 && wrong <= 1) {
+      const openAll = psMaxLevel();
+      const prev = Math.max(0, Math.floor(Number(outcome.savedUnlockedMax) || 0));
+      if (prev < openAll) {
+        outcome = Object.assign({}, outcome, {
+          savedUnlockedMax: openAll,
+          resultKey: outcome.resultKey === "keepGoing" ? "unlockNew" : outcome.resultKey,
+        });
+      }
+    }
+    return outcome;
   }
 
   async function savePerfectSquareProgress(currentLevel, unlockedMax) {
