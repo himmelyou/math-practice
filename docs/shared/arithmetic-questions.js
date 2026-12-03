@@ -4,8 +4,8 @@
  * 关卡分层：
  * - 公开档 L1–L16（index 0–15）：闯关 / 生存封顶
  * - 隐藏档 L17–L20（index 16–19）：仅训练可解锁；热图格始终存在（管理端全显）
- * - LEVEL_DEFS：已上线出题的档（含已写好、待推天花板的隐藏档）；L18–L20 仍仅占位标签
- * - 内容天花板 CONTENT_MAX_INDEX：已推到 16（L17 可玩）；L18+ 仍待上线
+ * - LEVEL_DEFS：已上线出题的档（含已写好、待推天花板的隐藏档）；L19–L20 仍仅占位标签
+ * - 内容天花板 CONTENT_MAX_INDEX：已推到 17（L18 可玩）；L19+ 仍待上线
  *   解锁可提前记到 TOTAL；可玩 / 「解锁新等级」文案 / 学员热图显隐藏格
  *   都只到 min(已解锁, CONTENT_MAX_INDEX)
  */
@@ -18,9 +18,9 @@
   var TOTAL_MAX_INDEX = 19;
   /**
    * 学员可玩最高 index（含已上线隐藏档）。
-   * L18 题目上线后改为 17，以此类推。
+   * L19 题目上线后改为 18，以此类推。
    */
-  var CONTENT_MAX_INDEX = 16;
+  var CONTENT_MAX_INDEX = 17;
   var PUBLIC_LEVEL_COUNT = PUBLIC_MAX_INDEX + 1;
   var TOTAL_LEVEL_COUNT = TOTAL_MAX_INDEX + 1;
 
@@ -790,6 +790,18 @@
           generateQuestion() {
             return generateL17Question();
           }
+        },
+        {
+          id: "L18",
+          name: "第 18 级 · 三位数 ×2/5/25/125",
+          description:
+            "尾数非 0 的三位数 ×2/×5/×25/×125 各 25%；被乘数依次为 5/2/4/8 的倍数，练凑 10/100/1000 简便乘。题面固定 a×k。",
+          operations: ["×"],
+          min: 100,
+          max: 999,
+          generateQuestion() {
+            return generateL18Question();
+          }
         }
       ];
 
@@ -863,6 +875,48 @@
     };
   }
 
+  /** L18：四层各 25%；三位数 100–999 且非整十（尾数≠0）；题面固定 a×k */
+  var L18_STRATA = [
+    { id: "x2", k: 2, div: 5 },
+    { id: "x5", k: 5, div: 2 },
+    { id: "x25", k: 25, div: 4 },
+    { id: "x125", k: 125, div: 8 }
+  ];
+
+  function randomL18Multiplicand(divBy) {
+    var attempt;
+    var n;
+    for (attempt = 0; attempt < 120; attempt += 1) {
+      n = randomInt(100, 999);
+      if (n % 10 === 0) continue;
+      if (n % divBy !== 0) continue;
+      return n;
+    }
+    return null;
+  }
+
+  function generateL18Question() {
+    var stratum = L18_STRATA[randomInt(0, L18_STRATA.length - 1)];
+    var a = randomL18Multiplicand(stratum.div);
+    if (a == null) {
+      if (stratum.id === "x2") a = 135;
+      else if (stratum.id === "x5") a = 136;
+      else if (stratum.id === "x25") a = 124;
+      else a = 128;
+    }
+    var k = stratum.k;
+    var answer = a * k;
+    return {
+      a: a,
+      b: k,
+      op: "×",
+      text: a + " × " + k + " = ?",
+      answer: answer,
+      baseLevelId: "L18",
+      stratum: stratum.id
+    };
+  }
+
   function clampLevelIndex(i) {
     return Math.max(0, Math.min(LEVEL_DEFS.length - 1, Math.floor(Number(i) || 0)));
   }
@@ -889,7 +943,8 @@
   var L14_QUOTIENT_MIN = 11;
   var L14_QUOTIENT_MAX = 99;
   var L17_LEVEL_INDEX = 16;
-  var DEDUP_LEVEL_INDICES = [4, 5, 6, 7, 8, 11, 14, 15, L17_LEVEL_INDEX];
+  var L18_LEVEL_INDEX = 17;
+  var DEDUP_LEVEL_INDICES = [4, 5, 6, 7, 8, 11, 14, 15, L17_LEVEL_INDEX, L18_LEVEL_INDEX];
   var DEDUP_MAX_RETRIES = 100;
   var DEFAULT_SEGMENT_COUNT = 30;
   var l1Deck = [];
@@ -1562,10 +1617,9 @@
 
   /**
    * 尚未写入 LEVEL_DEFS 的隐藏档占位（热图全谱用）。
-   * L17 已进 LEVEL_DEFS 且 CONTENT_MAX=16；L18–L20 仍仅标签。
+   * L17–L18 已进 LEVEL_DEFS 且 CONTENT_MAX=17；L19–L20 仍仅标签。
    */
   var HIDDEN_LEVEL_STUB_LABELS = [
-    "L18 ·（未上线）",
     "L19 ·（未上线）",
     "L20 ·（未上线）",
   ];
@@ -1600,7 +1654,8 @@
     TOTAL_MAX_INDEX: TOTAL_MAX_INDEX,
     TOTAL_LEVEL_COUNT: TOTAL_LEVEL_COUNT,
     L17_LEVEL_INDEX: L17_LEVEL_INDEX,
-    /** 改此值推学员可玩天花板（当前 16=L17；L18 上线 → 17） */
+    L18_LEVEL_INDEX: L18_LEVEL_INDEX,
+    /** 改此值推学员可玩天花板（当前 17=L18；L19 上线 → 18） */
     CONTENT_MAX_INDEX: CONTENT_MAX_INDEX,
     LEVEL_LABELS: LEVEL_LABELS,
     LEVEL_LABELS_TOTAL: LEVEL_LABELS_TOTAL,

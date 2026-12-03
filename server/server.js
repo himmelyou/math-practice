@@ -1748,8 +1748,8 @@ function computeHeatmapL16PassedFromRuns(runs) {
   );
 }
 
-/** 训练内容天花板 index（L17 已上线=16；与 JmlArithmetic.CONTENT_MAX_INDEX 同步） */
-const TRAINING_CONTENT_MAX_INDEX = SURVIVAL_UNLOCK_L16_INDEX + 1;
+/** 训练内容天花板 index（L18 已上线=17；与 JmlArithmetic.CONTENT_MAX_INDEX 同步） */
+const TRAINING_CONTENT_MAX_INDEX = 17;
 /** unlockedMax 可记到 L20 全通位 */
 const TRAINING_UNLOCK_CAP = SURVIVAL_UNLOCK_L16_INDEX + 5; // 15+5=20
 

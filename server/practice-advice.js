@@ -39,11 +39,11 @@
   }
   /**
    * 任务/开新关只看「内容已上线」档。
-   * 当前 = 17（L1–L17，与 JmlArithmetic.CONTENT_MAX_INDEX+1 同步）；L18 上线后改为 18。
+   * 当前 = 18（L1–L18，与 JmlArithmetic.CONTENT_MAX_INDEX+1 同步）；L19 上线后改为 19。
    * 隐藏档在内容上线且学员已解锁后，可作四则开新关。
    * 闯关封顶 / 「其它模式入队」仍按公开档 L1–L16（ARITH_PUBLIC_LEVEL_COUNT）。
    */
-  var LEVEL_COUNT = 17;
+  var LEVEL_COUNT = 18;
   var ARITH_CONTENT_MAX_INDEX = LEVEL_COUNT - 1;
   var ARITH_PUBLIC_LEVEL_COUNT = 16;
   var ARITH_PUBLIC_MAX_INDEX = ARITH_PUBLIC_LEVEL_COUNT - 1;
