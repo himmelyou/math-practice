@@ -224,6 +224,30 @@
   padding-top: 0.25mm;
 }
 
+/* 因倍 Y1：28 题左右各 14，比 24 略紧 */
+.jml-ws-page--28 .jml-ws-col {
+  gap: 0.4mm;
+}
+
+.jml-ws-page--28 .jml-ws-item {
+  padding-top: 0.3mm;
+}
+
+.jml-ws-page--28 .jml-ws-workspace {
+  min-height: 4.8mm;
+  max-height: 6.2mm;
+  margin-top: 0.4mm;
+}
+
+.jml-ws-page--28 .jml-ws-prompt {
+  font-size: 10pt;
+  letter-spacing: 0;
+}
+
+.jml-ws-page--28.jml-ws-answers .jml-ws-item {
+  padding-top: 0.2mm;
+}
+
 /* 分数：两类上下各 12 题，每类左右各 6 */
 .jml-ws-page--frac .jml-ws-head {
   margin-bottom: 3mm;

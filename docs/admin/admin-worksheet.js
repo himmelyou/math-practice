@@ -2,9 +2,24 @@
  * 管理端：四则 / 拆括号 / 小数 / 整除 / 分数 / 因数倍数习题纸生成与打印
  */
 (function () {
-  function getPageLayout(mode) {
+  function getPageLayout(mode, level) {
     if (mode === 'arithmetic' || mode === 'decimal') {
       return { questionsPerPage: 30, perCol: 15, pageClass: 'jml-ws-page--30' };
+    }
+    /** Y1/Y2：各 28 题，一页左右各 14 */
+    if (mode === 'factorsMultiples') {
+      var fmLv = Math.floor(Number(level) || 0);
+      if (fmLv === 0 || fmLv === 1) {
+        var fm28 =
+          fmLv === 0
+            ? (window.JmlFactorsMultiples && window.JmlFactorsMultiples.Y1_PAIR_COUNT) || 28
+            : (window.JmlFactorsMultiples && window.JmlFactorsMultiples.Y2_RUN_COUNT) || 28;
+        return {
+          questionsPerPage: fm28,
+          perCol: Math.ceil(fm28 / 2),
+          pageClass: 'jml-ws-page--28',
+        };
+      }
     }
     if (mode === 'divisibility' || mode === 'factorsMultiples') {
       return { questionsPerPage: 24, perCol: 12, pageClass: 'jml-ws-page--24' };
@@ -45,7 +60,7 @@
     return {
       prompt: q.text || q.prompt || '',
       answer: q.answer != null ? String(q.answer) : '',
-      compact: true,
+      compact: !(q && q.fillIn === true),
     };
   }
 
@@ -369,7 +384,6 @@
 
   function generateWorksheet() {
     var mode = getWorksheetMode();
-    var layout = getPageLayout(mode);
     var levelEl = document.getElementById('jml-ws-level');
     var pagesEl = document.getElementById('jml-ws-pages');
     var nameEl = document.getElementById('jml-ws-student-name');
@@ -380,6 +394,7 @@
     var level = levelEl ? Number(levelEl.value) : 0;
     if (!Number.isFinite(level)) level = 0;
     level = clampLevel(mode, level);
+    var layout = getPageLayout(mode, level);
 
     var pages = pagesEl ? Number(pagesEl.value) : 1;
     if (!Number.isFinite(pages) || pages < 1) pages = 1;

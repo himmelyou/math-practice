@@ -1,5 +1,5 @@
 /**
- * 因数倍数模式：Y1–Y2 双选项；Y3–Y6 整数填空 + 软键盘。
+ * 因数倍数模式：Y1/Y2 填空各 28 题；Y3–Y6 整数填空 + 软键盘。
  * 24 题/局，错题不回库；升降级走 JmlSpecialModeRunOutcome。
  */
 (function (global) {

@@ -1,10 +1,9 @@
 /**
  * 因数倍数 Y1–Y6 出题（先管理端打印）
- * Y1/Y2 共用数对 (f,N)：合数 N=4～100，f 为真因数（≥2、<N）。
- * 抽题：先抽 count 个不同 f（f 同权），再在各自 (f,N) 中各抽 1 对；整卷打乱。
- * Y1：哪个是 N 的因数？正解 f；假选项绕 f 邻域扩圈（奇 N±2，偶 N±1）。
- * Y2：哪个是 f 的倍数？正解 N；假选项 w=k·f±m（m 按质数/10≥20/5/2/3 分档；
- *      k 在 {N/f−1,N/f,N/f+1} 去 1 后随机；f<w≤100）。
+ * Y1：因数分解填空。无序对 2≤a≤b、a×b≤30（共 28）；每局全考一遍。
+ *      题面 N = shown × ______（空格在后）；每对随机展示 a 或 b。
+ * Y2：11～30 的 2～5 倍填空；k∈{2,3,4,5} 各 7 题，每档从 11～30 无放回抽 7 个底数。
+ *      题面 ______ = n × k（空格在前，填积）；每局 28 题打乱。
  * Y3/Y4 入门共用牌库：2≤a<b≤30 且 min(a,b)/gcd≤5；三层 1:2:3；Y3 问 g，Y4 问 L。
  * Y5/Y6 进阶共用牌库：2≤a<b≤60 且 min(a,b)/gcd≤10；三层 1:2:3；Y5 问 g，Y6 问 L。
  */
@@ -17,15 +16,40 @@
   var INTRO_COFACTOR_MAX = 5;
   var ADV_COFACTOR_MAX = 10;
   var LEVEL_COUNT = 6;
+  var Y1_PRODUCT_MAX = 30;
+  var Y1_FACTOR_MIN = 2;
+  var Y2_BASE_MIN = 11;
+  var Y2_BASE_MAX = 30;
+  var Y2_MULTIPLIERS = [2, 3, 4, 5];
+  var Y2_PER_MULTIPLIER = 7;
+  var Y2_RUN_COUNT = Y2_MULTIPLIERS.length * Y2_PER_MULTIPLIER;
 
   var LEVEL_DEFS = [
-    { id: "Y1", name: "第 1 级 · 因数" },
-    { id: "Y2", name: "第 2 级 · 倍数" },
+    { id: "Y1", name: "第 1 级 · 因数分解填空" },
+    { id: "Y2", name: "第 2 级 · 倍乘填空" },
     { id: "Y3", name: "第 3 级 · 最大公因数 · 入门" },
     { id: "Y4", name: "第 4 级 · 最小公倍数 · 入门" },
     { id: "Y5", name: "第 5 级 · 最大公因数 · 进阶" },
     { id: "Y6", name: "第 6 级 · 最小公倍数 · 进阶" },
   ];
+
+  /** 无序因子对：2≤a≤b、a×b≤Y1_PRODUCT_MAX（不含因子 1） */
+  function buildY1FactorPairPool() {
+    var pairs = [];
+    var a;
+    var b;
+    var bMax;
+    for (a = Y1_FACTOR_MIN; a <= Y1_PRODUCT_MAX; a += 1) {
+      bMax = Math.floor(Y1_PRODUCT_MAX / a);
+      for (b = a; b <= bMax; b += 1) {
+        pairs.push({ a: a, b: b, n: a * b });
+      }
+    }
+    return pairs;
+  }
+
+  var Y1_FACTOR_PAIRS = buildY1FactorPairPool();
+  var Y1_PAIR_COUNT = Y1_FACTOR_PAIRS.length;
 
   function randomInt(min, max) {
     return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -299,66 +323,101 @@
     };
   }
 
-  function materializeY1(item) {
-    var wrong = buildY1Distractor(item.factor, item.n);
-    if (wrong == null) {
-      throw new Error("Y1 假选项生成失败: f=" + item.factor + " N=" + item.n);
+  /**
+   * Y1：N = shown × ______；空格始终在后。
+   * 非平方对随机展示 a 或 b；平方对 shown=a。
+   */
+  function materializeY1(pair) {
+    var shown;
+    var blank;
+    if (pair.a === pair.b || Math.random() < 0.5) {
+      shown = pair.a;
+      blank = pair.b;
+    } else {
+      shown = pair.b;
+      blank = pair.a;
     }
-    var correctFirst = Math.random() < 0.5;
-    var optA = correctFirst ? item.factor : wrong;
-    var optB = correctFirst ? wrong : item.factor;
-    var answerLetter = correctFirst ? "A" : "B";
-    var promptStem = "哪个是 " + item.n + " 的因数？";
-    var text = promptStem + "  A. " + optA + "  B. " + optB;
+    var text = pair.n + " = " + shown + " × ______";
     return {
       text: text,
       prompt: text,
-      promptStem: promptStem,
-      optionA: optA,
-      optionB: optB,
-      answer: answerLetter + "（" + item.factor + "）",
-      answerLetter: answerLetter,
-      correctValue: item.factor,
-      wrongValue: wrong,
-      n: item.n,
-      factor: item.factor,
+      promptStem: text,
+      answer: String(blank),
+      n: pair.n,
+      shown: shown,
+      blank: blank,
+      a: pair.a,
+      b: pair.b,
+      factor: shown,
       baseLevelId: "Y1",
-      op: "factor",
-      fillIn: false,
+      op: "factorize",
+      fillIn: true,
     };
   }
 
-  function materializeY2(item) {
-    var multiple = item.n;
-    var k = item.factor;
-    var wrong = buildY2Distractor(multiple, k);
-    if (wrong == null) {
-      throw new Error("Y2 假选项生成失败: f=" + k + " N=" + multiple);
+  /** Y1 一局：28 对全考一遍，题序打乱 */
+  function buildY1FactorizationRun() {
+    var deck = shuffleArray(Y1_FACTOR_PAIRS);
+    var run = [];
+    var i;
+    for (i = 0; i < deck.length; i += 1) {
+      run.push(materializeY1(deck[i]));
     }
-    var correctFirst = Math.random() < 0.5;
-    var optA = correctFirst ? multiple : wrong;
-    var optB = correctFirst ? wrong : multiple;
-    var answerLetter = correctFirst ? "A" : "B";
-    var promptStem = "哪个是 " + k + " 的倍数？";
-    var text = promptStem + "  A. " + optA + "  B. " + optB;
+    return run;
+  }
+
+  function questionsPerRun(levelIndex) {
+    levelIndex = clampLevelIndex(levelIndex);
+    if (levelIndex === 0) return Y1_PAIR_COUNT;
+    if (levelIndex === 1) return Y2_RUN_COUNT;
+    return QUESTIONS_PER_RUN;
+  }
+
+  function buildY2BasePool() {
+    var out = [];
+    var n;
+    for (n = Y2_BASE_MIN; n <= Y2_BASE_MAX; n += 1) {
+      out.push(n);
+    }
+    return out;
+  }
+
+  var Y2_BASE_POOL = buildY2BasePool();
+
+  /** Y2：______ = n × k；空格在前，答案为积 */
+  function materializeY2(item) {
+    var product = item.n * item.k;
+    var text = "______ = " + item.n + " × " + item.k;
     return {
       text: text,
       prompt: text,
-      promptStem: promptStem,
-      optionA: optA,
-      optionB: optB,
-      answer: answerLetter + "（" + multiple + "）",
-      answerLetter: answerLetter,
-      correctValue: multiple,
-      wrongValue: wrong,
-      k: k,
-      multiple: multiple,
+      promptStem: text,
+      answer: String(product),
       n: item.n,
-      factor: item.factor,
+      k: item.k,
+      multiple: product,
+      product: product,
       baseLevelId: "Y2",
-      op: "multiple",
-      fillIn: false,
+      op: "times",
+      fillIn: true,
     };
+  }
+
+  /** Y2 一局：2/3/4/5 各 7 题，每档从 11～30 无放回抽底数，整卷打乱 */
+  function buildY2TimesRun() {
+    var run = [];
+    var mi;
+    var k;
+    var picked;
+    var pi;
+    for (mi = 0; mi < Y2_MULTIPLIERS.length; mi += 1) {
+      k = Y2_MULTIPLIERS[mi];
+      picked = shuffleArray(Y2_BASE_POOL).slice(0, Y2_PER_MULTIPLIER);
+      for (pi = 0; pi < picked.length; pi += 1) {
+        run.push(materializeY2({ n: picked[pi], k: k }));
+      }
+    }
+    return shuffleArray(run);
   }
 
   function materializeGcf(item, levelId) {
@@ -492,10 +551,10 @@
 
   function buildRun(levelIndex, count, opts) {
     levelIndex = clampLevelIndex(levelIndex);
+    if (levelIndex === 0) return buildY1FactorizationRun();
+    if (levelIndex === 1) return buildY2TimesRun();
     if (count == null || count === "") count = QUESTIONS_PER_RUN;
     count = Math.max(0, Math.floor(Number(count) || 0));
-    if (levelIndex === 0) return buildFactorBalancedRun(materializeY1, count, opts);
-    if (levelIndex === 1) return buildFactorBalancedRun(materializeY2, count, opts);
     if (levelIndex === 2) {
       return buildStratifiedPairRun(
         INTRO_POOLS,
@@ -552,6 +611,16 @@
     LEVEL_COUNT: LEVEL_COUNT,
     FM_MAX_LEVEL: LEVEL_COUNT - 1,
     QUESTIONS_PER_RUN: QUESTIONS_PER_RUN,
+    Y1_PAIR_COUNT: Y1_PAIR_COUNT,
+    Y1_PRODUCT_MAX: Y1_PRODUCT_MAX,
+    Y1_FACTOR_PAIRS: Y1_FACTOR_PAIRS,
+    Y2_RUN_COUNT: Y2_RUN_COUNT,
+    Y2_BASE_MIN: Y2_BASE_MIN,
+    Y2_BASE_MAX: Y2_BASE_MAX,
+    Y2_MULTIPLIERS: Y2_MULTIPLIERS.slice(),
+    Y2_PER_MULTIPLIER: Y2_PER_MULTIPLIER,
+    Y2_BASE_POOL: Y2_BASE_POOL,
+    questionsPerRun: questionsPerRun,
     INTRO_B_MAX: INTRO_B_MAX,
     ADV_B_MAX: ADV_B_MAX,
     INTRO_COFACTOR_MAX: INTRO_COFACTOR_MAX,

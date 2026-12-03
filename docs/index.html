@@ -5606,7 +5606,7 @@
       </div>
     </section>
 
-    <!-- 因数倍数：Y1–Y6；Y1–Y2 双选项卡，Y3–Y6 平方数同款 run-mode 填空卡 -->
+    <!-- 因数倍数：Y1–Y6；Y1–Y2 填空（28 题），Y3–Y6 填空（24 题） -->
     <section class="game-section factors-multiples-page run-mode-page" id="factors-multiples-section" style="display:none;">
       <div class="status-grid" id="fm-status-grid">
         <div class="timer-chip" id="fm-timer-chip">
@@ -6002,7 +6002,7 @@
   <script src="shared/answer-input.js?v=41"></script>
   <script src="shared/perfect-square-questions.js?v=44"></script>
   <script src="shared/divisibility-questions.js?v=5"></script>
-  <script src="shared/factors-multiples-questions.js?v=3"></script>
+  <script src="shared/factors-multiples-questions.js?v=14"></script>
   <script src="shared/decimal-questions.js?v=51"></script>
   <script src="shared/special-mode-run-outcome.js?v=52"></script>
   <script src="shared/monthly-report-fake.js?v=23"></script>
@@ -7196,7 +7196,7 @@
 
     /**
      * 因倍错题作答面：按关卡题型归类，不单靠 fillIn 布尔。
-     * Y1–Y2 = choice（需 A/B）；Y3–Y6 = fill；Y1–Y2 缺选项 = unplayable。
+     * fillIn=true → fill；旧版 Y1–Y2 选择题缺 A/B → unplayable；其余 fill。
      * 非因倍返回 null。
      */
     function wrongPracticeFmKind(entry) {
@@ -11621,7 +11621,7 @@
         "mode.running.factorsMultiples": "因數倍數",
         "toast.divBankLoadFail": "整除題庫未載入",
         "toast.fmBankLoadFail": "因數倍數題庫未載入",
-        "fm.intro": "每局 24 題；Y1–Y2 選項作答，Y3–Y6 整數填空。錯題不回庫。答對 +5，答錯 −5。",
+        "fm.intro": "Y1–Y2 每局 28 題填空；Y3–Y6 每局 24 題填空。錯題不回庫。答對 +5，答錯 −5。",
         "fm.level.L1": "Y1 · 因數",
         "fm.level.L2": "Y2 · 倍數",
         "fm.level.L3": "Y3 · 最大公因數 · 入門",
@@ -12202,7 +12202,7 @@
         "mode.running.factorsMultiples": "Factors & Multiples",
         "toast.divBankLoadFail": "Divisibility question bank failed to load",
         "toast.fmBankLoadFail": "Factors & multiples question bank failed to load",
-        "fm.intro": "24 questions per run; Y1–Y2 multiple choice, Y3–Y6 integer fill-in. Wrongs are not requeued. +5 correct, −5 wrong.",
+        "fm.intro": "Y1–Y2: 28 fill-in each run; Y3–Y6: 24 fill-in. Wrongs are not requeued. +5 correct, −5 wrong.",
         "fm.level.L1": "Y1 · Factors",
         "fm.level.L2": "Y2 · Multiples",
         "fm.level.L3": "Y3 · GCF · Intro",
