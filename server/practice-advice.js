@@ -1,5 +1,7 @@
 /**
- * 练习建议 v0.60：队列档位 tier 与成功线分离；绿补前插闯关只认 tier=fill（修偏慢黄被当成绿补）。
+ * 练习建议 v0.61：全模式补空洞——同梯子更高关已有热图数据、更低关无数据时，
+ * 在黄橙前先排最小空档（成功线同开新：1 局或 20 题激活）。无缺口不触发。
+ * v0.60：队列档位 tier 与成功线分离；绿补前插闯关只认 tier=fill（修偏慢黄被当成绿补）。
  * v0.59：拆括号进特殊序末位；同步年级 L1=4/L2=5/L3=6/L4=L5=7；≤3 暂不。
  * v0.58：准度先四舍五入到一位小数%再判 95%；未通关轮到绿补前先插摸底闯关。
  * v0.57：已通关冲榜还须 L1–L16 无黄橙（避免偶发通关后仍生疏却占格冲榜）。
@@ -26,7 +28,7 @@
  * v0.35：四则未流畅先占座。v0.34：成功线冻结。
  */
 (function (root) {
-  var RULE_VERSION = "0.60-provisional";
+  var RULE_VERSION = "0.61-provisional";
   /** 旧质数合数局：掌握 50 题 ×5 分，与成就 isPrimeCompositeRunCompleted 同口径 */
   var PRIME_CLEAR_SCORE = 250;
   var Modes = null;
@@ -1119,6 +1121,7 @@
       openRow = best;
     }
     if (openRow && !canScheduleOpenNewForMode(rows)) openRow = null;
+    var gapRow = nextGapFillRow(rows);
     var fillers = rows
       .filter(function (r) {
         return !r.blocked && fillerScore(r) > 0;
@@ -1134,6 +1137,7 @@
       schoolHoles: schoolHoles,
       aheadHoles: canScheduleAheadHoles(rows) ? aheadHoles : [],
       openRow: openRow,
+      gapRow: gapRow,
       fillers: fillers,
     };
   }
@@ -1159,11 +1163,12 @@
     return best;
   }
 
-  /** 该模式线是否还有「硬留理由」：校内黄橙，或校内可开新（无数据）。超前洞/绿补不算。 */
+  /** 该模式线是否还有「硬留理由」：校内黄橙、补空洞，或校内可开新。超前洞/绿补不算。 */
   function modePackNeedsHoleReserve(pack) {
     if (!pack) return false;
     return !!(
       (pack.schoolHoles && pack.schoolHoles.length) ||
+      pack.gapRow ||
       pack.openRow
     );
   }
@@ -1182,13 +1187,17 @@
     return modePackNeedsHoleReserve(ctx.modePacks && ctx.modePacks.decimal);
   }
 
-  /** 硬留只取校内黄橙 / 开新；超前与绿补走自由格。 */
+  /** 硬留只取补空洞 / 校内黄橙 / 开新；超前与绿补走自由格。 */
   function pickFromPackHoleOrOpen(pack, cooldownSeq) {
     if (!pack) return null;
     function okKey(seed) {
       var k = seedKey(seed);
       if (cooldownSeq && keyTooSoon(k, cooldownSeq)) return false;
       return true;
+    }
+    if (pack.gapRow) {
+      var sg = { kind: "mode_gap", modeId: pack.modeId, row: pack.gapRow, tier: "gap" };
+      if (okKey(sg)) return sg;
     }
     var holes = sortHolesWorstFirst(pack.schoolHoles || []);
     var i;
@@ -1206,7 +1215,7 @@
   function pickSpecialReserve(ctx, cooldownSeq) {
     if (!Modes) return null;
     var order = Modes.SPECIAL_ORDER;
-    var tiers = ["hole", "open"];
+    var tiers = ["gap", "hole", "open"];
     function okSeed(seed) {
       return !!(seed && !(cooldownSeq && keyTooSoon(seedKey(seed), cooldownSeq)));
     }
@@ -1218,7 +1227,10 @@
         var pack = ctx.modePacks && ctx.modePacks[order[m]];
         if (!pack) continue;
         /** 同模式按差→好试完；最差格冷却时改下一格，不整档跳到开新/别模式绿补。 */
-        if (tiers[t] === "hole") {
+        if (tiers[t] === "gap" && pack.gapRow) {
+          var gSeed = { kind: "mode_gap", modeId: pack.modeId, row: pack.gapRow, tier: "gap" };
+          if (okSeed(gSeed)) return gSeed;
+        } else if (tiers[t] === "hole") {
           var holes = sortHolesWorstFirst(pack.schoolHoles || []);
           for (i = 0; i < holes.length; i += 1) {
             var hSeed = { kind: "mode", modeId: pack.modeId, row: holes[i], tier: "hole" };
@@ -1260,6 +1272,33 @@
       var r = list[i];
       if (!inSchoolPrior(r.prior) || r.stage !== "no_data") continue;
       if (!best || r.levelIndex < best.levelIndex) best = r;
+    }
+    return best;
+  }
+
+  /**
+   * 补空洞：同梯子更高关已有热图数据，更低关仍无数据 → 取关号最小的空档。
+   * 不要求校内已激活均流畅（可压在黄橙前）。全空或无更高数据 → null。
+   * 含超前有数据、校内空档（如因倍 Y3 有洞、Y1/Y2 被重置）。
+   */
+  function nextGapFillRow(rows) {
+    var list = (rows || []).filter(function (r) {
+      return r && !r.blocked;
+    });
+    var maxDataIdx = null;
+    var i;
+    for (i = 0; i < list.length; i += 1) {
+      var r = list[i];
+      if (!r.stage || r.stage === "no_data") continue;
+      if (maxDataIdx == null || r.levelIndex > maxDataIdx) maxDataIdx = r.levelIndex;
+    }
+    if (maxDataIdx == null) return null;
+    var best = null;
+    for (i = 0; i < list.length; i += 1) {
+      var g = list[i];
+      if (g.stage !== "no_data") continue;
+      if (g.levelIndex >= maxDataIdx) continue;
+      if (!best || g.levelIndex < best.levelIndex) best = g;
     }
     return best;
   }
@@ -1380,7 +1419,9 @@
     };
   }
 
-  function makeOpenTask(plan, row) {
+  function makeOpenTask(plan, row, opts) {
+    opts = opts || {};
+    var isGap = opts.gap === true;
     return {
       id: nextTaskId(plan),
       key: taskKey("training", row.levelIndex),
@@ -1407,14 +1448,20 @@
       window: emptyPlanWindow(),
       closedAt: null,
       closeReason: "",
-      title: "训练 " + row.levelLabel + "（开新关）",
-      detail:
-        (row.priorLabel || "") +
-        " · 未激活；已学/同步空档，前面已激活的校内关都是热图绿。打满 " +
-        MIN_OPEN_GAMES +
-        " 局或 " +
-        MIN_SUCCESS_ITEMS +
-        " 题即激活，不要求一次练熟",
+      title: "训练 " + row.levelLabel + (isGap ? "（补空洞）" : "（开新关）"),
+      detail: isGap
+        ? (row.priorLabel || "") +
+          " · 未激活；更高关已有热图数据，先补本空档。打满 " +
+          MIN_OPEN_GAMES +
+          " 局或 " +
+          MIN_SUCCESS_ITEMS +
+          " 题即激活"
+        : (row.priorLabel || "") +
+          " · 未激活；已学/同步空档，前面已激活的校内关都是热图绿。打满 " +
+          MIN_OPEN_GAMES +
+          " 局或 " +
+          MIN_SUCCESS_ITEMS +
+          " 题即激活，不要求一次练熟",
     };
   }
 
@@ -1477,7 +1524,9 @@
     for (i = 0; i < ids.length; i += 1) {
       var pack = ctx.modePacks[ids[i]];
       if (!pack) continue;
-      if (tier === "hole") {
+      if (tier === "gap" && pack.gapRow) {
+        out.push({ kind: "mode_gap", modeId: pack.modeId, row: pack.gapRow, tier: "gap" });
+      } else if (tier === "hole") {
         sortHolesWorstFirst(pack.schoolHoles || []).forEach(function (r) {
           out.push({ kind: "mode", modeId: pack.modeId, row: r, tier: "hole" });
         });
@@ -1527,6 +1576,7 @@
       !!seed &&
       (seed.kind === "training" ||
         seed.kind === "open" ||
+        seed.kind === "gap" ||
         seed.kind === "scan" ||
         seed.kind === "wrongbook")
     );
@@ -1538,7 +1588,7 @@
 
   function isSpecialSeed(seed) {
     if (!seed || isArithSeed(seed) || isDecimalSeed(seed)) return false;
-    return seed.kind === "mode" || seed.kind === "mode_open";
+    return seed.kind === "mode" || seed.kind === "mode_open" || seed.kind === "mode_gap";
   }
 
   function uniqueSeeds(ctx) {
@@ -1587,6 +1637,8 @@
     if (heatmapIsEmpty(ctx.rows)) {
       if (needScan) stream.push({ kind: "scan", scan: ctx.scan, tier: "scan" });
     } else if (needScan && isRetryClearScan(ctx)) {
+      var retryGap = nextGapFillRow(ctx.rows || []);
+      if (retryGap) stream.push({ kind: "gap", row: retryGap, tier: "gap" });
       if (holes.length) stream.push({ kind: "training", row: holes[0], tier: "hole" });
       stream.push({ kind: "scan", scan: ctx.scan, tier: "scan" });
       holes.slice(1).forEach(function (r) {
@@ -1594,6 +1646,9 @@
       });
     } else {
       if (elevateScan) stream.push({ kind: "scan", scan: ctx.scan, tier: "scan" });
+      /** 四则补空洞压在校内黄橙前（v0.61） */
+      var arithGap = nextGapFillRow(ctx.rows || []);
+      if (arithGap) stream.push({ kind: "gap", row: arithGap, tier: "gap" });
       holes.forEach(function (r) {
         stream.push({ kind: "training", row: r, tier: "hole" });
       });
@@ -1609,6 +1664,9 @@
     }
     var allowOtherModes = arithHeatmapFullyUnlocked(ctx.rows || []);
     if (allowOtherModes) {
+      listOtherModeSeeds(ctx, "gap").forEach(function (s) {
+        stream.push(s);
+      });
       listOtherModeSeeds(ctx, "hole").forEach(function (s) {
         stream.push(s);
       });
@@ -1702,6 +1760,9 @@
       return !!(ctx && (ctx.wrongbookNeeded || ctx.wrongbookSticky));
     }
     if (seed.kind === "scan") return scanIsNeeded(ctx);
+    if (seed.kind === "gap" || seed.kind === "mode_gap") {
+      return !!(seed.row && seed.row.stage === "no_data");
+    }
     if (seed.kind === "open") {
       var openRow = seed.row;
       if (!openRow || openRow.stage !== "no_data") return false;
@@ -1934,7 +1995,7 @@
     if (!seed) return "";
     if (seed.kind === "scan") return "level";
     if (seed.kind === "wrongbook") return "wrongbook";
-    if (seed.kind === "mode" || seed.kind === "mode_open") {
+    if (seed.kind === "mode" || seed.kind === "mode_open" || seed.kind === "mode_gap") {
       if (seed.row && seed.row.isPrimeY0) return taskKey("primeComposite", -1);
       return taskKey(seed.modeId || "mode", seed.row && seed.row.levelIndex);
     }
@@ -1989,7 +2050,8 @@
       : meta
         ? meta.playMode
         : modeId;
-    var isOpen = seed.kind === "mode_open";
+    var isGap = seed.kind === "mode_gap";
+    var isOpen = seed.kind === "mode_open" || isGap;
     var kind = isOpen ? "open_activate" : successKindForRow(row);
     var targetP = null;
     var targetTimePct = null;
@@ -2000,11 +2062,12 @@
       targetTimePct = spdT.targetTimePct;
       targetAvgSec = spdT.targetAvgSec;
     }
+    var openTag = isGap ? "（补空洞）" : isOpen ? "（开新关）" : "";
     var title = isPrimeY0
-      ? "质数合数 Y0" + (isOpen ? "（开新关）" : "")
+      ? "质数合数 Y0" + openTag
       : (meta ? meta.label : modeId) +
         (row.levelLabel && !(meta && meta.singlePool) ? " " + row.levelLabel : "") +
-        (isOpen ? "（开新关）" : "");
+        openTag;
     return {
       id: nextTaskId(plan),
       key: taskKey(action, isPrimeY0 ? -1 : row.levelIndex),
@@ -2036,9 +2099,15 @@
         (row.priorLabel || "") +
         " · " +
         row.stageLabel +
-        (isOpen
-          ? "；打满 " + MIN_OPEN_GAMES + " 局或 " + MIN_SUCCESS_ITEMS + " 题即激活"
-          : " 准" + row.pPct + " n=" + row.n),
+        (isGap
+          ? "；更高关已有数据，先补本空档。打满 " +
+            MIN_OPEN_GAMES +
+            " 局或 " +
+            MIN_SUCCESS_ITEMS +
+            " 题即激活"
+          : isOpen
+            ? "；打满 " + MIN_OPEN_GAMES + " 局或 " + MIN_SUCCESS_ITEMS + " 题即激活"
+            : " 准" + row.pPct + " n=" + row.n),
     };
   }
 
@@ -2048,6 +2117,7 @@
     if (seed.tier) return seed.tier;
     if (seed.kind === "wrongbook") return "wrongbook";
     if (seed.kind === "scan") return "scan";
+    if (seed.kind === "gap" || seed.kind === "mode_gap") return "gap";
     if (seed.kind === "open" || seed.kind === "mode_open") return "open";
     if (seed.kind === "mode") return "hole";
     return "hole";
@@ -2056,9 +2126,11 @@
   function seedToTask(plan, seed) {
     var task;
     if (seed.kind === "scan") task = makeScanTask(plan, seed.scan);
+    else if (seed.kind === "gap") task = makeOpenTask(plan, seed.row, { gap: true });
     else if (seed.kind === "open") task = makeOpenTask(plan, seed.row);
     else if (seed.kind === "wrongbook") task = makeWrongbookTask(plan, plan._adviceCtx || {});
-    else if (seed.kind === "mode" || seed.kind === "mode_open") task = makeModeTask(plan, seed);
+    else if (seed.kind === "mode" || seed.kind === "mode_open" || seed.kind === "mode_gap")
+      task = makeModeTask(plan, seed);
     else task = makeTrainingTask(plan, seed.row);
     if (task) task.tier = tierOfSeed(seed);
     return task;
@@ -2767,7 +2839,9 @@
     if (!t) return "";
     if (t.action === "wrongbook") return "错题";
     if (t.action === "level") return t.scanKind === "retry_clear" ? "冲榜" : "闯关";
-    if (t.successKind === "open_activate") return "开" + (t.levelLabel || "");
+    if (t.successKind === "open_activate") {
+      return (t.tier === "gap" ? "补" : "开") + (t.levelLabel || "");
+    }
     return t.levelLabel || t.title || "";
   }
 
@@ -3026,7 +3100,7 @@
         "+分位×" +
         HOLE_SPEED_WEIGHT +
         "（v0.54；准×5 分位×2；因倍 Y0=质数 rem+1；顶台 L13–L16 rem=0；L17+ 负）",
-      "Q14 已激活校内均流畅（准≥95%且未过慢，与模式梯子同）才开一档已学/同步空关；其后可排超前里已有数据的黄橙；空关不开；多模式同此。偏慢黄档不挡开新。四则未流畅关先占座（与概览 fluent 相同），其它模式只坐剩余格。质数合数=因倍 Y0（五年级起；不挡四年级推 Y1+）。Q17 错题≥30；L1–L16 全激活后才考虑其它模式；生存不进；拆括号进特殊序末位（同步年级 L1=4/L2=5/L3=6/L4=L5=7；≤3 暂不）。v0.55：特殊/小数仅当仍有校内黄橙或可开新才年级硬留；绿补跨模式比 fillerScore",
+      "Q14 已激活校内均流畅（准≥95%且未过慢，与模式梯子同）才开一档已学/同步空关；其后可排超前里已有数据的黄橙；空关不开；多模式同此。偏慢黄档不挡开新。v0.61：同梯子更高关有数据、更低关无数据 → 补空洞压在黄橙前（成功线同开新）。四则未流畅关先占座（与概览 fluent 相同），其它模式只坐剩余格。质数合数=因倍 Y0（五年级起；不挡四年级推 Y1+）。Q17 错题≥30；L1–L16 全激活后才考虑其它模式；生存不进；拆括号进特殊序末位（同步年级 L1=4/L2=5/L3=6/L4=L5=7；≤3 暂不）。v0.55：特殊/小数仅当仍有校内黄橙或可开新才年级硬留；绿补跨模式比 fillerScore",
       "Q15 已通关（平台型与底板型相同）：热图预估全通≤纪录×" +
         SCAN_CLEAR_IMPROVE +
         " 且 L1–L16 无黄橙才再排冲榜闯关（每关10题均速×" +
@@ -3105,6 +3179,33 @@
         reason("R-ahead-nodata", "ahead_no_data_block", r.levelLabel + " 超前且无数据，先别开", "不拿开局去试超纲")
       );
     });
+    var gapRowReason = nextGapFillRow(ctx.rows || []);
+    if (gapRowReason) {
+      reasons.push(
+        reason(
+          "R-gap-fill",
+          "ladder_gap_before_hole",
+          "更高关已有热图数据，先补空洞 " + gapRowReason.levelLabel,
+          "v0.61：全模式；成功线同开新；无缺口不触发"
+        )
+      );
+    }
+    if (Modes && ctx.modePacks) {
+      Modes.SPECIAL_ORDER.concat(["decimal"]).forEach(function (mid) {
+        var mp = ctx.modePacks[mid];
+        if (!mp || !mp.gapRow) return;
+        reasons.push(
+          reason(
+            "R-gap-fill",
+            "ladder_gap_before_hole",
+            (mp.meta && mp.meta.label ? mp.meta.label : mid) +
+              " 补空洞 " +
+              mp.gapRow.levelLabel,
+            "v0.61：压在该模式黄橙前"
+          )
+        );
+      });
+    }
     if (canScheduleOpenNew(ctx.rows || [])) {
       var openRow = nextOpenableRow(ctx.rows);
       reasons.push(
@@ -3136,12 +3237,12 @@
         "hybrid_task_list",
         "一条队列：未完成最多 " +
           INCOMPLETE_SIZE +
-          " 条且不重复（未通关四则黄橙先≤闯关顶；闯关绿补前插/全绿快提权；准度一位小数%）。同 key 默认隔 " +
+          " 条且不重复（补空洞→黄橙；未通关四则黄橙先≤闯关顶；闯关绿补前插/全绿快提权；准度一位小数%）。同 key 默认隔 " +
           SAME_TASK_GAP +
           " 条；冷却窗最多 " +
           COMPLETED_MAX +
           " 条（成功+失败）。凑不满五格才破例，破例关排队尾。1～5 对上就跟局；未达可再试；成功当日留牌不补；次日整单重开。跑偏保留未完成（成功线冻结）不补空",
-        "Q8/Q9 已废；Q16 1～5 都能跟局/碰巧完成；日切一天一次",
+        "Q8/Q9 已废；Q16 1～5 都能跟局/碰巧完成；日切一天一次；v0.61 补空洞",
       )
     );
 
@@ -3310,6 +3411,7 @@
     successKindForRow: successKindForRow,
     schoolActivatedReady: schoolActivatedReady,
     nextOpenableRow: nextOpenableRow,
+    nextGapFillRow: nextGapFillRow,
     heatmapIsEmpty: heatmapIsEmpty,
     arithHeatmapFullyUnlocked: arithHeatmapFullyUnlocked,
     canScheduleOpenNew: canScheduleOpenNew,
