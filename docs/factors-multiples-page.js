@@ -627,6 +627,11 @@
       else el.textContent = value;
     }
     if (fillIn) {
+      // Y1/Y2 算式 → A 类；Y3+ 中文句 → C 类 jml-prompt-stem
+      if (fillTextEl) {
+        const usePromptStem = Math.floor(Number(fmRunStartLevel) || 0) >= 2;
+        fillTextEl.classList.toggle("jml-prompt-stem", usePromptStem);
+      }
       writeStem(fillTextEl, stem);
       if (promptEl) promptEl.textContent = "—";
       if (dom().fmAnswerInput) {

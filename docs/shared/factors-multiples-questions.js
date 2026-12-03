@@ -1,9 +1,9 @@
 /**
  * 因数倍数 Y1–Y6 出题（先管理端打印）
  * Y1：因数分解填空。无序对 2≤a≤b、a×b≤30（共 28）；每局全考一遍。
- *      题面 N = shown × ______（空格在后）；每对随机展示 a 或 b。
+ *      题面 N = shown × ____（空格在后，4 道下划线）；每对随机展示 a 或 b。
  * Y2：11～30 的 2～5 倍填空；k∈{2,3,4,5} 各 7 题，每档从 11～30 无放回抽 7 个底数。
- *      题面 ______ = n × k（空格在前，填积）；每局 28 题打乱。
+ *      题面 ____ = n × k（空格在前，填积）；每局 28 题打乱。
  * Y3/Y4 入门共用牌库：2≤a<b≤30 且 min(a,b)/gcd≤5；三层 1:2:3；Y3 问 g，Y4 问 L。
  * Y5/Y6 进阶共用牌库：2≤a<b≤60 且 min(a,b)/gcd≤10；三层 1:2:3；Y5 问 g，Y6 问 L。
  */
@@ -324,7 +324,7 @@
   }
 
   /**
-   * Y1：N = shown × ______；空格始终在后。
+   * Y1：N = shown × ____；空格始终在后（4 道下划线，对齐算式填空）。
    * 非平方对随机展示 a 或 b；平方对 shown=a。
    */
   function materializeY1(pair) {
@@ -337,7 +337,7 @@
       shown = pair.b;
       blank = pair.a;
     }
-    var text = pair.n + " = " + shown + " × ______";
+    var text = pair.n + " = " + shown + " × ____";
     return {
       text: text,
       prompt: text,
@@ -384,10 +384,10 @@
 
   var Y2_BASE_POOL = buildY2BasePool();
 
-  /** Y2：______ = n × k；空格在前，答案为积 */
+  /** Y2：____ = n × k；空格在前，答案为积（4 道下划线） */
   function materializeY2(item) {
     var product = item.n * item.k;
-    var text = "______ = " + item.n + " × " + item.k;
+    var text = "____ = " + item.n + " × " + item.k;
     return {
       text: text,
       prompt: text,

@@ -4451,14 +4451,13 @@
       flex: 1 1 auto;
       min-height: 0;
     }
-    /* Y3+ 填空题干并入 C：用 prompt 字号压过 run-mode 的 A stem */
+    /*
+     * 因倍填空题干：默认吃 run-mode A 类算式字号（Y1/Y2）；
+     * Y3+ 中文句由 JS 加上 .jml-prompt-stem 走 C 类。
+     */
     .factors-multiples-page #fm-fill-question-text {
       white-space: normal;
       text-overflow: clip;
-      font-size: var(--jml-prompt-stem-size);
-      font-weight: var(--jml-stem-weight);
-      color: var(--text-main);
-      line-height: 1.25;
     }
     /* FM 选项字号见共用 .div-choice-btn */
     .factors-multiples-page .fm-choice-wrong,
@@ -5681,7 +5680,7 @@
             </div>
           </div>
           <div class="question-body">
-            <div class="question-text jml-prompt-stem" id="fm-fill-question-text">—</div>
+            <div class="question-text" id="fm-fill-question-text">—</div>
           </div>
           <form id="fm-answer-form" class="answer-form" action="javascript:void(0);">
             <div class="game-card-action-anchor">
@@ -6002,7 +6001,7 @@
   <script src="shared/answer-input.js?v=41"></script>
   <script src="shared/perfect-square-questions.js?v=44"></script>
   <script src="shared/divisibility-questions.js?v=5"></script>
-  <script src="shared/factors-multiples-questions.js?v=14"></script>
+  <script src="shared/factors-multiples-questions.js?v=15"></script>
   <script src="shared/decimal-questions.js?v=51"></script>
   <script src="shared/special-mode-run-outcome.js?v=52"></script>
   <script src="shared/monthly-report-fake.js?v=23"></script>
@@ -6010,7 +6009,7 @@
   <script src="perfect-square-page.js?v=58"></script>
   <script src="memory-training-page.js?v=2"></script>
   <script src="divisibility-page.js?v=23"></script>
-  <script src="factors-multiples-page.js?v=9"></script>
+  <script src="factors-multiples-page.js?v=10"></script>
   <script src="decimal-page.js?v=23"></script>
   <script>
     // ====== 后台管理面板（Admin Panel）DOM ======
@@ -7220,7 +7219,7 @@
       const lv = Number(entry.levelIndex);
       if (Number.isFinite(lv) && lv >= 2) return "fill";
       const text = String(entry.text || entry.prompt || "");
-      if (/最大公因数|最小公倍数|最高公因|最小公倍|× ______|______ =/.test(text)) return "fill";
+      if (/最大公因数|最小公倍数|最高公因|最小公倍|× _{3,}|_{3,} =/.test(text)) return "fill";
       if (wrongPracticeHasChoiceOptions(entry)) return "choice";
       return "unplayable";
     }
