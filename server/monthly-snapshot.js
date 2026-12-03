@@ -121,6 +121,46 @@ function heatmapCellIndex(heatmap) {
   return map;
 }
 
+/** 因倍 Y1/Y2 题型重置：此前月份快照的高水位不继承 */
+const FM_Y12_RESET_BEFORE_MONTH = "2026-12";
+
+function isFmY12LevelIndex(li) {
+  const n = Math.floor(Number(li));
+  return n === 0 || n === 1;
+}
+
+/**
+ * 去掉因倍 Y1/Y2 的 everAccurate / bestAvgSec（旧题型基线作废）。
+ * 返回新对象；不改入参。
+ */
+function stripFmY12HighWater(heatmap) {
+  if (!heatmap || typeof heatmap !== "object") return heatmap || {};
+  const heat = cloneJson(heatmap) || {};
+  const block = heat.factorsMultiples;
+  if (!block || !Array.isArray(block.cells)) return heat;
+  block.cells = block.cells.map(function (c) {
+    if (!c || typeof c !== "object") return c;
+    if (!isFmY12LevelIndex(c.levelIndex)) return c;
+    const next = Object.assign({}, c);
+    next.everAccurate = false;
+    next.bestAvgSec = null;
+    return next;
+  });
+  return heat;
+}
+
+/**
+ * 上月若早于题型重置月：先剥掉上月 Y1/Y2 高水位，再叠同月已有块（同月进度可继承）。
+ */
+function prepareCarryHeatForHighWater(priorHeat, sameMonthHeat, priorMonthKey) {
+  let prior = priorHeat && typeof priorHeat === "object" ? priorHeat : {};
+  const mk = priorMonthKey != null ? String(priorMonthKey) : "";
+  if (mk && /^\d{4}-\d{2}$/.test(mk) && mk < FM_Y12_RESET_BEFORE_MONTH) {
+    prior = stripFmY12HighWater(prior);
+  }
+  return mergeHeatmapCarryForward(prior, sameMonthHeat);
+}
+
 /**
  * 给本月末热图打 everAccurate：本格达标，或继承 carry 热图（上月 / 同月旧块）已达标史。
  * 就地改 cells；返回同一 heatmap。
@@ -758,4 +798,8 @@ module.exports = {
   cloneJson,
   mergeHeatmapCarryForward,
   buildOneCategorySlim,
+  FM_Y12_RESET_BEFORE_MONTH,
+  isFmY12LevelIndex,
+  stripFmY12HighWater,
+  prepareCarryHeatForHighWater,
 };

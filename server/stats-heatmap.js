@@ -59,6 +59,18 @@ module.exports = {
   get FILL_RUN_MIN_ACCURACY() {
     return HM().FILL_RUN_MIN_ACCURACY;
   },
+  get FACTORS_MULTIPLES_Y12_LEVEL_MAX() {
+    return HM().FACTORS_MULTIPLES_Y12_LEVEL_MAX;
+  },
+  get FACTORS_MULTIPLES_Y12_EPOCH_MS() {
+    return HM().FACTORS_MULTIPLES_Y12_EPOCH_MS;
+  },
+  get FACTORS_MULTIPLES_Y12_RESET_BEFORE_MONTH() {
+    return HM().FACTORS_MULTIPLES_Y12_RESET_BEFORE_MONTH;
+  },
+  get FACTORS_MULTIPLES_CHOICE_LEVEL_MAX() {
+    return HM().FACTORS_MULTIPLES_CHOICE_LEVEL_MAX;
+  },
   filterArithmeticRuns,
   personalWeightedByLevel,
   buildHeatmapCells,

@@ -16,8 +16,17 @@
   var DIVISIBILITY_LEVEL_COUNT = 4; // 热图仅 Z1–Z4；Z5 冲记录，不进热图
   var FACTORS_MULTIPLES_LEVEL_COUNT = 6;
   var EXPAND_BRACKETS_LEVEL_COUNT = 5; // L1–L5 全进热图
-  /** 因倍 Y1–Y2 二选一走「按局」口径；Y3–Y6 填空仍按题 */
-  var FACTORS_MULTIPLES_CHOICE_LEVEL_MAX = 1; // inclusive
+  /**
+   * 因倍 Y1–Y2 已改为填空（2026-12-03）。热图/常模：Y1–Y6 一律按题；
+   * Y1–Y2 仅计入此时刻及之后的局（Asia/Shanghai 当天 00:00 = UTC 前一日 16:00）。
+   * 旧名 CHOICE_LEVEL_MAX 保留导出兼容，语义改为「受 epoch 约束的最高档 index」。
+   */
+  var FACTORS_MULTIPLES_Y12_LEVEL_MAX = 1; // inclusive
+  var FACTORS_MULTIPLES_CHOICE_LEVEL_MAX = FACTORS_MULTIPLES_Y12_LEVEL_MAX; // deprecated alias
+  /** 2026-12-03 00:00 Asia/Shanghai */
+  var FACTORS_MULTIPLES_Y12_EPOCH_MS = Date.parse("2026-12-02T16:00:00.000Z");
+  /** 快照：此前月份的 Y1/Y2 高水位不继承（YYYY-MM） */
+  var FACTORS_MULTIPLES_Y12_RESET_BEFORE_MONTH = "2026-12";
   var MS_PER_DAY = 86400000;
   var PERSONAL_WINDOW_ATTEMPTS = 200;
   var PERSONAL_HALF_LIFE_DAYS = 14;
@@ -90,7 +99,7 @@
   var PRIME_WINDOW_RUNS = 10;
   /** 题均耗时上限（排除挂机）；超过则该局不进速度侧 */
   var PRIME_MS_PER_Q_CAP = 60 * 1000;
-  /** 二选一（整除 Z1–Z4 / 因倍 Y1–Y2 / 质数）：与质数同窗 */
+  /** 二选一（整除 Z1–Z4 / 质数；因倍 Y1–Y2 已改填空按题）：与质数同窗 */
   var CHOICE_RUN_MIN_ATTEMPTS = 10;
   var CHOICE_WINDOW_RUNS = 10;
   /** 速度入选：局正确率下限（准度进窗不过此筛） */
@@ -911,40 +920,44 @@
         cells.push(cellFromWeightedBucket(ek, expBy[ek], cohortLevels[ek] || {}, 1, true));
       }
     } else if (isFactorsMultiples) {
-      // Y1–Y2 按局；Y3–Y6 按题（近 200）
-      personalWindowRuns = CHOICE_WINDOW_RUNS;
-      var fmChoiceBy = personalWeightedByChoiceRuns(runs, {
-        levelCount: levelCount,
-        nowTs: nowMs,
-        halfLifeDays: halfLifeDays,
-        windowRuns: CHOICE_WINDOW_RUNS,
-        msPerQCap: maxTimeMs,
-        resolveRunLevel: resolveFactorsMultiplesRunHeatLevel,
-        levelFilter: function (lv) {
-          return lv >= 0 && lv <= FACTORS_MULTIPLES_CHOICE_LEVEL_MAX;
-        },
+      // Y1–Y6 一律按题；Y1–Y2 仅 epoch 及之后的局
+      personalWindowRuns = null;
+      var fmEpoch = FACTORS_MULTIPLES_Y12_EPOCH_MS;
+      var fmY12Max = FACTORS_MULTIPLES_Y12_LEVEL_MAX;
+      var fmRunsY12 = (runs || []).filter(function (r) {
+        return (Number(r.ts) || 0) >= fmEpoch;
       });
-      var fmAttemptResolve = function (a) {
-        var li = Math.floor(Number(a && a.levelIndex));
-        if (!Number.isFinite(li) || li <= FACTORS_MULTIPLES_CHOICE_LEVEL_MAX) return null;
-        if (li >= levelCount) return null;
-        return li;
-      };
-      var fmAttemptBy = personalWeightedByLevel(
+      var fmByY12 = personalWeightedByLevel(
+        fmRunsY12,
+        maxTimeMs,
+        nowMs,
+        windowAttempts,
+        halfLifeDays,
+        levelCount,
+        function (a) {
+          var li = Math.floor(Number(a && a.levelIndex));
+          if (!Number.isFinite(li) || li < 0 || li > fmY12Max) return null;
+          if (li >= levelCount) return null;
+          return li;
+        }
+      );
+      var fmByRest = personalWeightedByLevel(
         runs,
         maxTimeMs,
         nowMs,
         windowAttempts,
         halfLifeDays,
         levelCount,
-        fmAttemptResolve
+        function (a) {
+          var li = Math.floor(Number(a && a.levelIndex));
+          if (!Number.isFinite(li) || li <= fmY12Max) return null;
+          if (li >= levelCount) return null;
+          return li;
+        }
       );
       for (var fk = 0; fk < levelCount; fk += 1) {
-        if (fk <= FACTORS_MULTIPLES_CHOICE_LEVEL_MAX) {
-          cells.push(cellFromWeightedBucket(fk, fmChoiceBy[fk], cohortLevels[fk] || {}, 1, true));
-        } else {
-          cells.push(cellFromWeightedBucket(fk, fmAttemptBy[fk], cohortLevels[fk] || {}, minAttempts, false));
-        }
+        var fmBucket = fk <= fmY12Max ? fmByY12[fk] : fmByRest[fk];
+        cells.push(cellFromWeightedBucket(fk, fmBucket, cohortLevels[fk] || {}, minAttempts, false));
       }
     } else {
       var by = personalWeightedByLevel(
@@ -971,8 +984,7 @@
       personalHalfLifeDays: halfLifeDays,
       personalNowTs: nowMs,
       levelCount: levelCount,
-      sampleUnit:
-        isDivisibility || isExpandBrackets ? 'runs' : isFactorsMultiples ? 'mixed' : 'attempts',
+      sampleUnit: isDivisibility || isExpandBrackets ? 'runs' : 'attempts',
     };
   }
 
@@ -1813,6 +1825,9 @@
     FILL_RUN_MIN_ACCURACY: FILL_RUN_MIN_ACCURACY,
     MISSING_SPEED_TIME_PCT: MISSING_SPEED_TIME_PCT,
     FACTORS_MULTIPLES_CHOICE_LEVEL_MAX: FACTORS_MULTIPLES_CHOICE_LEVEL_MAX,
+    FACTORS_MULTIPLES_Y12_LEVEL_MAX: FACTORS_MULTIPLES_Y12_LEVEL_MAX,
+    FACTORS_MULTIPLES_Y12_EPOCH_MS: FACTORS_MULTIPLES_Y12_EPOCH_MS,
+    FACTORS_MULTIPLES_Y12_RESET_BEFORE_MONTH: FACTORS_MULTIPLES_Y12_RESET_BEFORE_MONTH,
     normalizeMode: normalizeMode,
     filterRunsByModes: filterRunsByModes,
     filterArithmeticRuns: filterArithmeticRuns,

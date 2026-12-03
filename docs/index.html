@@ -7195,18 +7195,33 @@
     }
 
     /**
+     * 旧版因倍 Y1/Y2 二选一错题（题型已改填空）：不进重练；结算时随 session 清掉。
+     */
+    function isLegacyFmY12ChoiceWrong(entry) {
+      if (!entry || wrongPracticeModeKey(entry) !== "factorsmultiples") return false;
+      const lv = Math.floor(Number(entry.levelIndex));
+      if (lv !== 0 && lv !== 1) return false;
+      if (entry.fillIn === true) return false;
+      if (wrongPracticeHasChoiceOptions(entry)) return true;
+      if (entry.fillIn === false) return true;
+      const text = String(entry.text || entry.prompt || "");
+      return /哪个是|哪一個是|which is/i.test(text);
+    }
+
+    /**
      * 因倍错题作答面：按关卡题型归类，不单靠 fillIn 布尔。
-     * fillIn=true → fill；旧版 Y1–Y2 选择题缺 A/B → unplayable；其余 fill。
+     * fillIn=true → fill；旧版 Y1–Y2 选择 → unplayable；其余 fill。
      * 非因倍返回 null。
      */
     function wrongPracticeFmKind(entry) {
       if (!entry || wrongPracticeModeKey(entry) !== "factorsmultiples") return null;
-      if (wrongPracticeHasChoiceOptions(entry)) return "choice";
+      if (isLegacyFmY12ChoiceWrong(entry)) return "unplayable";
       if (entry.fillIn === true) return "fill";
       const lv = Number(entry.levelIndex);
       if (Number.isFinite(lv) && lv >= 2) return "fill";
       const text = String(entry.text || entry.prompt || "");
-      if (/最大公因数|最小公倍数|最高公因|最小公倍/.test(text)) return "fill";
+      if (/最大公因数|最小公倍数|最高公因|最小公倍|× ______|______ =/.test(text)) return "fill";
+      if (wrongPracticeHasChoiceOptions(entry)) return "choice";
       return "unplayable";
     }
 
@@ -7221,6 +7236,7 @@
 
     function wrongPracticeEntryIsPracticeable(entry) {
       if (!entry) return false;
+      if (isLegacyFmY12ChoiceWrong(entry)) return false;
       const fm = wrongPracticeFmKind(entry);
       if (fm != null) return fm !== "unplayable";
       return true;
@@ -7662,15 +7678,12 @@
     }
 
     /**
-     * 与 buildSingleLevelSpeedMeta 对齐：整除 / 拆括号 / 因倍 Y1–Y2 用整局时长÷题数；
-     * 其余填空/四则用答对几何均。
+     * 与 buildSingleLevelSpeedMeta 对齐：整除 / 拆括号用整局时长÷题数；
+     * 因倍 Y1–Y6 与其余填空/四则用答对几何均。
      */
     function dailyTaskSettlementUsesWallClock(action, levelIndex) {
       const a = String(action || "");
       if (a === "divisibility" || a === "expandBrackets") return true;
-      if (a === "factorsMultiples" && levelIndex != null && Number.isFinite(Number(levelIndex))) {
-        return Math.floor(Number(levelIndex)) <= 1;
-      }
       return false;
     }
 
@@ -11622,8 +11635,8 @@
         "toast.divBankLoadFail": "整除題庫未載入",
         "toast.fmBankLoadFail": "因數倍數題庫未載入",
         "fm.intro": "Y1–Y2 每局 28 題填空；Y3–Y6 每局 24 題填空。錯題不回庫。答對 +5，答錯 −5。",
-        "fm.level.L1": "Y1 · 因數",
-        "fm.level.L2": "Y2 · 倍數",
+        "fm.level.L1": "Y1 · 因數分解填空",
+        "fm.level.L2": "Y2 · 倍乘填空",
         "fm.level.L3": "Y3 · 最大公因數 · 入門",
         "fm.level.L4": "Y4 · 最小公倍數 · 入門",
         "fm.level.L5": "Y5 · 最大公因數 · 進階",
@@ -12203,8 +12216,8 @@
         "toast.divBankLoadFail": "Divisibility question bank failed to load",
         "toast.fmBankLoadFail": "Factors & multiples question bank failed to load",
         "fm.intro": "Y1–Y2: 28 fill-in each run; Y3–Y6: 24 fill-in. Wrongs are not requeued. +5 correct, −5 wrong.",
-        "fm.level.L1": "Y1 · Factors",
-        "fm.level.L2": "Y2 · Multiples",
+        "fm.level.L1": "Y1 · Factor pairs (fill-in)",
+        "fm.level.L2": "Y2 · Times table (fill-in)",
         "fm.level.L3": "Y3 · GCF · Intro",
         "fm.level.L4": "Y4 · LCM · Intro",
         "fm.level.L5": "Y5 · GCF · Advanced",
@@ -19612,7 +19625,8 @@
      * 小数 / 平方数 / 整除 Z1–Z4 / 因倍：本局均速 + 开局加权速客户端诊断快照。
      * 入库权威 heatAvgSecAtStart 由服务端 append 前按既有 runs 计算。
      * 整除 Z5 不写速度字段（Report 显示 —）。
-     * 二选一（整除 / 因倍 Y1–Y2）：本局均速 = 整局时长/题数（与热图速度口径一致）。
+     * 二选一（整除 / 拆括号）：本局均速 = 整局时长/题数（与热图速度口径一致）。
+     * 因倍 Y1–Y6 填空：答对题 timeSpentMs 几何均。
      * @param {object} [opts] { durationSec }
      */
     async function buildSingleLevelSpeedMeta(mode, levelIndex, attempts, opts) {
@@ -19648,10 +19662,7 @@
               ? 5
               : 4;
       const modes = cat && Array.isArray(cat.modes) ? cat.modes : [m];
-      const choiceRunSpeed =
-        m === "divisibility" ||
-        m === "expandBrackets" ||
-        (m === "factorsMultiples" && lv <= 1);
+      const choiceRunSpeed = m === "divisibility" || m === "expandBrackets";
 
       let heatMeanLnAtStartClient = null;
       let heatAvgSecAtStartClient = null;

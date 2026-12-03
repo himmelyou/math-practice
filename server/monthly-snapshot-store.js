@@ -10,6 +10,7 @@ const {
   nextMonthKey,
   cloneJson,
   mergeHeatmapCarryForward,
+  prepareCarryHeatForHighWater,
 } = require("./monthly-snapshot");
 
 function createMonthlySnapshotStore(opts) {
@@ -134,9 +135,14 @@ function createMonthlySnapshotStore(opts) {
           : null;
     // replaceHeatmap 旧义=只留 patch；现改为「继承 + 覆盖 patch 类」，避免抹掉未打类
     let nextHeat = overlay ? mergeHeatmapCarryForward(baseHeat, overlay) : baseHeat;
+    const priorMkForStamp =
+      (priorRowExact && priorMk) ||
+      (priorRow && priorRow.monthKey) ||
+      priorMk ||
+      "";
     nextHeat = stampHeatmapHighWaterOnHeatmap(
       nextHeat,
-      mergeHeatmapCarryForward(priorHeat, prevHeat)
+      prepareCarryHeatForHighWater(priorHeat, prevHeat, priorMkForStamp)
     );
 
     const nextProgress =
@@ -329,7 +335,10 @@ function createMonthlySnapshotStore(opts) {
       const beforeEver = countEverAccurateTrue(heat);
       const beforeBestFp = bestAvgSecFingerprint(heat);
       const merged = mergeHeatmapCarryForward(carryHeat, heat);
-      stampHeatmapHighWaterOnHeatmap(merged, carryHeat);
+      stampHeatmapHighWaterOnHeatmap(
+        merged,
+        prepareCarryHeatForHighWater(carryHeat, {}, previousMonthKey(mk))
+      );
       const afterCats = countHeatCategories(merged);
       const afterEver = countEverAccurateTrue(merged);
       const afterBestFp = bestAvgSecFingerprint(merged);

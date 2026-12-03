@@ -53,8 +53,8 @@ const HEAT_LEVEL_NAMES = {
   perfectSquare: ["2～11 的平方", "2～20 的平方", "2～30 的平方", "2/3/5 质因数的幂"],
   divisibility: ["2 与 5 的整除", "3 与 9 的整除", "4 与 8 的整除", "6 与 12 的整除"],
   factorsMultiples: [
-    "因数",
-    "倍数",
+    "因数分解填空",
+    "倍乘填空",
     "最大公因数 · 入门",
     "最小公倍数 · 入门",
     "最大公因数 · 进阶",
@@ -588,7 +588,28 @@ function buildMonthlyReportPayload(opts) {
     }
   }
   const priorProgress = prior && prior.progress ? prior.progress : {};
-  const priorHeat = prior && prior.heatmap ? prior.heatmap : {};
+  let priorHeat = prior && prior.heatmap ? prior.heatmap : {};
+  /** 因倍 Y1/Y2 题型重置：上月若在 2026-12 前，进步对比视作无基线 */
+  const priorMonthKey = opts.priorMonthKey != null ? String(opts.priorMonthKey) : "";
+  if (priorMonthKey && priorMonthKey < "2026-12" && priorHeat && typeof priorHeat === "object") {
+    priorHeat = JSON.parse(JSON.stringify(priorHeat));
+    const fm = priorHeat.factorsMultiples;
+    if (fm && Array.isArray(fm.cells)) {
+      fm.cells = fm.cells.map(function (c) {
+        if (!c || typeof c !== "object") return c;
+        const li = Math.floor(Number(c.levelIndex));
+        if (li !== 0 && li !== 1) return c;
+        return Object.assign({}, c, {
+          active: false,
+          n: 0,
+          accurate: false,
+          everAccurate: false,
+          bestAvgSec: null,
+          p: null,
+        });
+      });
+    }
+  }
 
   const habit = buildHabit(runsInMonth(runs, monthKey), {
     tasksDone: opts.tasksDone,

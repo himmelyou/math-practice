@@ -3287,6 +3287,28 @@ app.delete("/api/user/:username/wrong-answers", requireStudentAuth, ensureOwnDat
 /**
  * 错题练习结算：删除做对的条目；sessionCompleted 时将每日任务错题本记为成功（完成一次即可）。
  */
+/** 旧版因倍 Y1/Y2 二选一错题（题型已改为填空，练习池淘汰） */
+function isLegacyFmY12ChoiceWrong(entry) {
+  if (!entry || typeof entry !== "object") return false;
+  if (normalizeWrongAnswerMode(entry.mode) !== "factorsMultiples") return false;
+  const lv = Math.floor(Number(entry.levelIndex));
+  if (lv !== 0 && lv !== 1) return false;
+  if (entry.fillIn === true) return false;
+  if (entry.optionA != null && entry.optionB != null) return true;
+  if (entry.fillIn === false) return true;
+  const text = String(entry.text || entry.prompt || "");
+  return /哪个是|哪一個是|which is/i.test(text);
+}
+
+function purgeLegacyFmY12ChoiceWrongs(user) {
+  if (!user || !Array.isArray(user.wrongAnswers)) return 0;
+  const before = user.wrongAnswers.length;
+  user.wrongAnswers = user.wrongAnswers.filter(function (w) {
+    return !isLegacyFmY12ChoiceWrong(w);
+  });
+  return Math.max(0, before - user.wrongAnswers.length);
+}
+
 app.post("/api/user/:username/wrong-answers/resolve-practice", requireStudentAuth, ensureOwnData, (req, res) => {
   const { username } = req.params;
   const body = req.body && typeof req.body === "object" ? req.body : {};
@@ -3300,6 +3322,10 @@ app.post("/api/user/:username/wrong-answers/resolve-practice", requireStudentAut
   const u = data.users[idx];
   if (!Array.isArray(u.wrongAnswers)) u.wrongAnswers = [];
   const removed = removeWrongAnswersByTs(u, correctTs);
+  let purgedLegacy = 0;
+  if (sessionCompleted) {
+    purgedLegacy = purgeLegacyFmY12ChoiceWrongs(u);
+  }
   trimWrongAnswersStore(u);
   writeJson(USERS_FILE, data);
   let advice = null;
@@ -3319,6 +3345,7 @@ app.post("/api/user/:username/wrong-answers/resolve-practice", requireStudentAut
   res.json({
     ok: true,
     removed,
+    purgedLegacyFmY12: purgedLegacy,
     sessionCompleted: !!sessionCompleted,
     ...wrongAnswersPayload(u),
     practicePlan: advice,
@@ -6096,7 +6123,7 @@ function collectPersonMeanLnByLevel(modeFilter, levelCount, attemptLevelIndexFn)
       r.attempts.forEach((a) => {
         let idx;
         if (typeof attemptLevelIndexFn === "function") {
-          idx = attemptLevelIndexFn(a);
+          idx = attemptLevelIndexFn(a, r);
           if (idx == null || !Number.isFinite(Number(idx))) return;
           idx = Math.max(0, Math.min(levelCount - 1, Math.floor(Number(idx))));
         } else {
@@ -6882,36 +6909,40 @@ app.post("/api/admin/stats/prime-composite-cohort/rebuild", (req, res) => {
   });
 });
 
-/** 因数倍数全体常模（Y1–Y6）；Y1–Y2 二选一按局，Y3–Y6 填空按题 */
+/** 因数倍数全体常模（Y1–Y6）；一律填空按题；Y1–Y2 仅 epoch 及之后 */
 const COHORT_FACTORS_MULTIPLES_LEVEL_COUNT = 6;
-const COHORT_FACTORS_MULTIPLES_CHOICE_LEVEL_MAX = 1;
+const COHORT_FACTORS_MULTIPLES_Y12_LEVEL_MAX =
+  heatmapStats && heatmapStats.FACTORS_MULTIPLES_Y12_LEVEL_MAX != null
+    ? Number(heatmapStats.FACTORS_MULTIPLES_Y12_LEVEL_MAX)
+    : 1;
+const COHORT_FACTORS_MULTIPLES_Y12_EPOCH_MS =
+  heatmapStats && Number.isFinite(Number(heatmapStats.FACTORS_MULTIPLES_Y12_EPOCH_MS))
+    ? Number(heatmapStats.FACTORS_MULTIPLES_Y12_EPOCH_MS)
+    : Date.parse("2026-12-02T16:00:00.000Z");
 
 function computeFactorsMultiplesCohortResult() {
-  const choiceLns = collectPersonChoiceRunMeanLnByLevel({
-    mode: "factorsMultiples",
-    levelCount: COHORT_FACTORS_MULTIPLES_LEVEL_COUNT,
-    resolveRunLevel: resolveFactorsMultiplesRunHeatLevelForCohort,
-    levelFilter: (lv) => lv >= 0 && lv <= COHORT_FACTORS_MULTIPLES_CHOICE_LEVEL_MAX,
-  });
   const fillLns = collectPersonMeanLnByLevel(
     (mode) => mode === "factorsMultiples",
     COHORT_FACTORS_MULTIPLES_LEVEL_COUNT,
-    (a) => {
+    (a, r) => {
       const li = Math.floor(Number(a && a.levelIndex));
-      if (!Number.isFinite(li) || li <= COHORT_FACTORS_MULTIPLES_CHOICE_LEVEL_MAX) return null;
-      if (li >= COHORT_FACTORS_MULTIPLES_LEVEL_COUNT) return null;
+      if (!Number.isFinite(li) || li < 0 || li >= COHORT_FACTORS_MULTIPLES_LEVEL_COUNT) return null;
+      if (li <= COHORT_FACTORS_MULTIPLES_Y12_LEVEL_MAX) {
+        const ts = Number(r && r.ts) || 0;
+        if (ts < COHORT_FACTORS_MULTIPLES_Y12_EPOCH_MS) return null;
+      }
       return li;
     }
   );
   const levels = [];
   for (let k = 0; k < COHORT_FACTORS_MULTIPLES_LEVEL_COUNT; k++) {
-    const arr = k <= COHORT_FACTORS_MULTIPLES_CHOICE_LEVEL_MAX ? choiceLns[k] : fillLns[k];
+    const arr = fillLns[k];
     const lnQ = summarizeQuantiles(arr);
     levels.push({
       levelIndex: k,
       cohortLnTimeCorrect: lnQ,
       cohortLnTimeHistogram: buildLnHistogram(arr, COHORT_HISTOGRAM_BIN_COUNT),
-      speedGrain: k <= COHORT_FACTORS_MULTIPLES_CHOICE_LEVEL_MAX ? "runs" : "attempts",
+      speedGrain: "attempts",
     });
   }
   return {
@@ -6919,14 +6950,13 @@ function computeFactorsMultiplesCohortResult() {
     kind: "factorsMultiples",
     levelCount: COHORT_FACTORS_MULTIPLES_LEVEL_COUNT,
     sampleUnit: "person",
-    sampleGrain: "mixed",
+    sampleGrain: "attempts",
     minAttemptsPerPersonLevel: COHORT_MIN_ATTEMPTS_PER_USER_LEVEL,
     minAttemptsForHeatmap: COHORT_MIN_ATTEMPTS_PER_USER_LEVEL,
-    choiceWindowRuns: 10,
-    choiceSpeedMinAccuracy: CHOICE_SPEED_MIN_ACCURACY,
+    y12EpochMs: COHORT_FACTORS_MULTIPLES_Y12_EPOCH_MS,
     timeSpentMsCap: COHORT_MAX_TIME_SPENT_MS,
     timeSpentMsCapNote:
-      "Y1–Y2 二选一按局（题数≥10且准≥90%，整局时长/题数）；Y3–Y6 填空按答对题 timeSpentMs，局准<50%整局不纳入。每人每档 1 票。",
+      "Y1–Y6 填空按答对题 timeSpentMs；局准<50%整局不纳入。Y1–Y2 仅计入 2026-12-03 00:00（沪）及之后的局。每人每档 1 票。",
     levels,
   };
 }
