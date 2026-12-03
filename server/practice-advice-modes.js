@@ -72,8 +72,8 @@ function slotBudget(grade, opts) {
   }
   var g = Number(grade);
   if (!Number.isInteger(g) || g < 0) return { arith: 5, special: 0, decimal: 0 };
-  if (g >= 4) return { arith: 0, special: 1, decimal: 1 };
-  if (g >= 3) return { arith: 0, special: 1, decimal: 0 };
+  /** 3 起特殊；小数同步 D1=3 / D2–D3=4 / D4–D6=5，故 ≥3 也可硬留小数 */
+  if (g >= 3) return { arith: 0, special: 1, decimal: 1 };
   return { arith: 0, special: 0, decimal: 0 };
 }
 
@@ -95,11 +95,20 @@ function modeCurriculumPrior(modeId, grade, levelIndex) {
   if (!Number.isInteger(g) || g < 0 || g > 13) return "blocked";
   var L = Math.floor(Number(levelIndex) || 0) + 1;
 
+  /**
+   * 小数：D1=三年级，D2–D3=四年级，D4–D6=五年级。
+   * ≤2 暂不；≥6 全已学。
+   */
   if (modeId === "decimal") {
-    if (g <= 1) return "blocked";
-    if (g === 2) return L <= 2 ? "current" : "ahead";
-    if (g === 3) {
-      if (L <= 4) return "learned";
+    if (g <= 2) return "blocked";
+    if (g === 3) return L === 1 ? "current" : "ahead";
+    if (g === 4) {
+      if (L === 1) return "learned";
+      if (L <= 3) return "current";
+      return "ahead";
+    }
+    if (g === 5) {
+      if (L <= 3) return "learned";
       return "current";
     }
     return "learned";
