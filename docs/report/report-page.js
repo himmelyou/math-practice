@@ -1171,7 +1171,7 @@
       if (next === 'task-history') renderTaskHistoryPanel();
       return;
     }
-    // 个人 tab：探活后复用整包或一次拉 full；月报/任务历史仍单独拉
+    // 个人 tab：有缓存则探活复用并按 tab 补缺；无缓存则瘦包直拉
     if (next === 'monthly-report') {
       void loadMonthlyReports();
       return;
@@ -1185,14 +1185,6 @@
       if (!res || res.aborted) return;
       if (state.selectedUsername !== packUser) return;
       if (activeTabId() !== next) return;
-      if (next === 'train-debug') {
-        if (state.trainDebugPayload) {
-          renderTrainDebugPanel(state.trainDebugPayload);
-        } else {
-          void loadTrainDebug(false);
-        }
-        return;
-      }
       renderActiveStudentPanels();
     });
   }
@@ -2232,23 +2224,39 @@
     return 0;
   }
 
-  /** 个人整包是否齐全：热图 + runs + extras（建议/选关） */
-  function isStudentPackComplete(username) {
+  function hasStudentStatsCore(username) {
     if (!username) return false;
-    if (state.loadedStudentUsername === username) {
-      return !!(
-        state.heatmapFromServer &&
-        state.runsLoadedFor === username &&
-        state.workspaceHasExtras
-      );
+    if (state.loadedStudentUsername === username && state.heatmapFromServer) return true;
+    var bag = state.studentBagCache[username];
+    return !!(bag && bag.heatmapFromServer);
+  }
+
+  function hasStudentRuns(username) {
+    if (!username) return false;
+    if (state.loadedStudentUsername === username && state.runsLoadedFor === username) {
+      return true;
     }
     var bag = state.studentBagCache[username];
-    return !!(
-      bag &&
-      bag.heatmapFromServer &&
-      bag.runsLoadedFor === username &&
-      bag.workspaceHasExtras
-    );
+    return !!(bag && bag.runsLoadedFor === username && Array.isArray(bag.runs));
+  }
+
+  /** 当前 tab 是否已有够用的本地数据（不再要求 full） */
+  function isStudentPackSufficientForTab(username, tab) {
+    tab = tab || activeTabId();
+    if (!username) return false;
+    if (tab === 'runs' || tab === 'wrong' || tab === 'expand-wrong') {
+      return hasStudentRuns(username);
+    }
+    if (tab === 'train-debug') {
+      return hasStudentStatsCore(username);
+    }
+    // stats 及其他个人 tab：有热图/agg 即可先画
+    return hasStudentStatsCore(username);
+  }
+
+  /** @deprecated 兼容旧「整包齐全」判断；现按 tab 够用即可 */
+  function isStudentPackComplete(username) {
+    return isStudentPackSufficientForTab(username, activeTabId());
   }
 
   /**
@@ -2269,39 +2277,78 @@
     });
   }
 
+  /** 本地已有核心时，按 tab 补缺（runs / 训练调试），不重拉热图 */
+  function fillMissingPartsForTab(username, tab) {
+    tab = tab || activeTabId();
+    if (!username || state.selectedUsername !== username) return Promise.resolve();
+    if (tab === 'runs' || tab === 'wrong' || tab === 'expand-wrong') {
+      if (hasStudentRuns(username)) return Promise.resolve();
+      if (state.loadedStudentUsername !== username) {
+        tryAdoptStudentBagCache(username);
+      }
+      return loadStudentRunsOnly();
+    }
+    if (tab === 'train-debug') {
+      if (state.trainDebugPayload) return Promise.resolve();
+      return fetchAndRenderTrainDebug();
+    }
+    return Promise.resolve();
+  }
+
   /**
-   * 选人 / 进个人 tab：探活 lastGameTs；有新局或整包不全则一次拉 full。
-   * @returns {Promise<{ok:boolean, reused?:boolean, aborted?:boolean, probeFailed?:boolean}>}
+   * 选人 / 进个人 tab：
+   * - 无本地缓存：跳过探活，按 tab 拉瘦包（统计=core+建议+选关；对局=runs）
+   * - 有本地缓存：探活 lastGameTs，无新局则复用并按 tab 补缺
    */
   function ensureStudentPackFresh(username) {
     if (!username) return Promise.resolve({ ok: true, reused: false });
+    var tab = activeTabId();
+    var bag = state.studentBagCache[username];
+    if (bag && isStudentBagCohortStale(bag)) {
+      invalidateStudentBagCache(username);
+      bag = null;
+    }
+    var inMem =
+      state.loadedStudentUsername === username && !!state.heatmapFromServer;
+    var hasLocal = inMem || !!(bag && bag.heatmapFromServer) || hasStudentRuns(username);
+
+    if (!hasLocal) {
+      return loadStudentData({ parts: workspacePartsForTab(tab) }).then(function () {
+        if (state.selectedUsername !== username) return { ok: false, aborted: true };
+        return fillMissingPartsForTab(username, tab).then(function () {
+          return { ok: true, reused: false };
+        });
+      });
+    }
+
     return fetchLiveStudentRevision(username)
       .then(function (liveRev) {
         if (state.selectedUsername !== username) {
           return { ok: false, aborted: true };
         }
         var localRev = localStudentRevision(username);
-        var inMem =
+        inMem =
           state.loadedStudentUsername === username && !!state.heatmapFromServer;
-        var bag = state.studentBagCache[username];
+        bag = state.studentBagCache[username];
         if (bag && isStudentBagCohortStale(bag)) {
           invalidateStudentBagCache(username);
           bag = null;
         }
         var hasBag = !!(bag && bag.heatmapFromServer);
         var cohortOk = !isCohortStaleForLoadedStats();
-        var canReuse = (inMem && cohortOk) || hasBag;
+        var canReuse = (inMem && cohortOk) || hasBag || hasStudentRuns(username);
         var sameRev =
           liveRev === 0
             ? canReuse
             : localRev > 0
               ? liveRev === localRev
-              : false;
-        var complete = isStudentPackComplete(username);
+              : hasStudentRuns(username) && liveRev === expectedStudentRevision(username);
 
-        if (canReuse && sameRev && complete) {
-          if (!inMem) tryAdoptStudentBagCache(username);
-          return { ok: true, reused: true };
+        if (canReuse && sameRev) {
+          if (!inMem && hasBag) tryAdoptStudentBagCache(username);
+          return fillMissingPartsForTab(username, tab).then(function () {
+            return { ok: true, reused: true };
+          });
         }
 
         if (hasBag && liveRev > 0 && localRev !== liveRev) {
@@ -2312,19 +2359,25 @@
             return { ok: true, reused: false };
           });
         }
-        return loadStudentData().then(function () {
-          return { ok: true, reused: false };
+        return loadStudentData({ parts: workspacePartsForTab(tab) }).then(function () {
+          return fillMissingPartsForTab(username, tab).then(function () {
+            return { ok: true, reused: false };
+          });
         });
       })
       .catch(function () {
         if (state.selectedUsername !== username) {
           return { ok: false, aborted: true, probeFailed: true };
         }
-        if (tryAdoptStudentBagCache(username) && isStudentPackComplete(username)) {
-          return { ok: true, reused: true, probeFailed: true };
+        if (tryAdoptStudentBagCache(username) && isStudentPackSufficientForTab(username, tab)) {
+          return fillMissingPartsForTab(username, tab).then(function () {
+            return { ok: true, reused: true, probeFailed: true };
+          });
         }
-        return loadStudentData().then(function () {
-          return { ok: true, reused: false, probeFailed: true };
+        return loadStudentData({ parts: workspacePartsForTab(tab) }).then(function () {
+          return fillMissingPartsForTab(username, tab).then(function () {
+            return { ok: true, reused: false, probeFailed: true };
+          });
         });
       });
   }
@@ -2644,9 +2697,16 @@
     return msg === 'The user aborted a request.' || /aborted/i.test(msg);
   }
 
-  /** 个人入口统一一次拉齐：热图+折线+runs+建议/选关 */
-  function workspacePartsForTab(_tab) {
-    return 'full';
+  /**
+   * 按 tab 瘦包：统计首屏不带整份 runs / 训练调试；对局页只拉 runs。
+   * 手动刷新仍走 full（见 loadStudentData force）。
+   */
+  function workspacePartsForTab(tab) {
+    tab = tab || activeTabId();
+    if (tab === 'runs' || tab === 'wrong' || tab === 'expand-wrong') return 'runs';
+    if (tab === 'train-debug') return 'core,practicePlan,trainingNext';
+    // stats 默认：热图+折线+任务单+特殊选关；不含 runs / trainingNext
+    return 'core,practicePlan,categoryNext';
   }
 
   function fetchStudentWorkspace(username, parts, signal, opts) {
@@ -2978,7 +3038,10 @@
         if (state.loadedStudentUsername === u) {
           putStudentBagCache(u, snapshotStudentBag(u));
         }
-        if (activeTabId() === 'runs') renderRunsTable();
+        var tabNow = activeTabId();
+        if (tabNow === 'runs') renderRunsTable();
+        else if (tabNow === 'wrong') renderWrongBook();
+        else if (tabNow === 'expand-wrong') renderExpandWrongBook();
       })
       .catch(function (e) {
         if (isFetchAbortError(e)) return;
@@ -3017,9 +3080,22 @@
       );
     }
 
-    if (!force && tryAdoptStudentBagCache(u) && isStudentPackComplete(u)) {
-      renderActiveStudentPanels();
-      return Promise.resolve();
+    var tab = activeTabId();
+    if (!force && tryAdoptStudentBagCache(u) && isStudentPackSufficientForTab(u, tab)) {
+      return fillMissingPartsForTab(u, tab).then(function () {
+        renderActiveStudentPanels();
+      });
+    }
+
+    // 同人仅缺 runs：不拆热图，只补对局列表
+    if (
+      !force &&
+      state.loadedStudentUsername === u &&
+      state.heatmapFromServer &&
+      (tab === 'runs' || tab === 'wrong' || tab === 'expand-wrong') &&
+      !hasStudentRuns(u)
+    ) {
+      return loadStudentRunsOnly();
     }
 
     if (force) invalidateStudentBagCache(u);
@@ -3045,23 +3121,30 @@
       typeof AbortController !== 'undefined' ? new AbortController() : null;
     state.studentLoadAbort = ac;
     var seq = (state.studentLoadSeq = (state.studentLoadSeq || 0) + 1);
-    var parts = workspacePartsForTab(activeTabId());
+    var parts = force ? 'full' : opts.parts || workspacePartsForTab(tab);
+    var swapUser = state.loadedStudentUsername && state.loadedStudentUsername !== u;
+    var wantsCore = force || /\b(full|core|heatmap)\b/.test(parts);
+    var wantsRuns = force || /\b(full|runs)\b/.test(parts);
 
-    state.practiceAdvice = null;
-    state.practiceAdviceError = '';
-    state.practiceAdviceLoading = true;
-    state.serverTrainingPick = null;
-    state.serverCategoryNext = null;
-    state.trainDebugPayload = null;
-    state.workspaceHasExtras = false;
-    state.selectionHint = null;
+    if (force || swapUser || wantsCore) {
+      state.practiceAdvice = null;
+      state.practiceAdviceError = '';
+      state.practiceAdviceLoading = /\b(full|practicePlan|extras)\b/.test(parts) || force;
+      state.serverTrainingPick = null;
+      state.serverCategoryNext = null;
+      state.trainDebugPayload = null;
+      state.workspaceHasExtras = false;
+      state.selectionHint = null;
+      state.heat = null;
+      state.heatByCategory = {};
+      state.heatmapFromServer = false;
+      state.aggByCategory = {};
+    }
+    if (force || swapUser || wantsRuns) {
+      state.runs = [];
+      state.runsLoadedFor = '';
+    }
     state.keepHeatSelection = keepHeatSelection;
-    state.heat = null;
-    state.heatByCategory = {};
-    state.heatmapFromServer = false;
-    state.aggByCategory = {};
-    state.runs = [];
-    state.runsLoadedFor = '';
 
     return fetchStudentWorkspace(u, parts, ac && ac.signal, { force: force })
       .then(function (data) {
