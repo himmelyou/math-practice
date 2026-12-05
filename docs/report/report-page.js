@@ -3234,10 +3234,10 @@
         : r.maxLevel != null && Number.isFinite(Number(r.maxLevel))
           ? Number(r.maxLevel)
           : null;
+    // 二选一墙钟均速：质数 / 整除 Z1–Z4；因倍已改填空，不走此分支
     var choiceRunSpeed =
       modeKey === 'primecomposite' ||
-      (modeKey === 'divisibility' && !(picked != null && Math.floor(picked) >= 4)) ||
-      (modeKey === 'factorsmultiples' && picked != null && Math.floor(picked) <= 1);
+      (modeKey === 'divisibility' && !(picked != null && Math.floor(picked) >= 4));
     if (choiceRunSpeed) {
       var nAtt = Array.isArray(r.attempts) ? r.attempts.length : 0;
       var dur =

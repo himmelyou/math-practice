@@ -744,7 +744,7 @@
     return { games: 0, items: 0, correct: 0, avgSec: null, speedN: 0, gamesByDay: {} };
   }
 
-  /** 二选一局均速口径（与热图一致）：整除 Z1–Z4 / 质数 / 因倍 Y1–Y2 */
+  /** 二选一局均速口径（整局时长÷题数）：整除 Z1–Z4 / 质数。因倍 Y1–Y2 已改填空，走答对几何均。 */
   function isChoiceRunSpeedMode(run, levelIndex) {
     var mode = normalizeRunMode(run && run.mode);
     if (mode === "primecomposite") return true;
@@ -757,7 +757,6 @@
       lv = Math.floor(Number(lv));
     }
     if (mode === "divisibility") return Number.isFinite(lv) && lv >= 0 && lv < 4;
-    if (mode === "factorsmultiples") return Number.isFinite(lv) && lv >= 0 && lv <= 1;
     return false;
   }
 
