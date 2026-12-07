@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Number Sense Lab</title>
   <script src="config.js?v=43"></script>
-  <script src="shared/app-version.js?v=145"></script>
+  <script src="shared/app-version.js?v=146"></script>
   <style>
     :root {
       --bg: #e6f3ff;
@@ -7591,9 +7591,32 @@
       return !!(dailyTaskPlay && dailyTaskPlay.action);
     }
 
-    function clearDailyTaskPlay() {
+    /**
+     * 离开日任务局的公共清理：回任务列表 / 回首页 / 进其它模式共用。
+     * 必须拆掉挂在题卡上的 #daily-task-settlement，否则再进训练会盖出上一局假结算。
+     */
+    function teardownDailyTaskPlaySession() {
+      hideDailyTaskSettlement();
       dailyTaskPlay = null;
+      window.jmlDailyTaskPin = null;
       resetDailyTaskGameOverButtons();
+      if (dom.playAgainBtn) dom.playAgainBtn.style.display = "none";
+      if (dom.gameOverPanel) dom.gameOverPanel.style.display = "none";
+      setGameOverLayout(false);
+      setTrainingSummaryLayout(false);
+      cancelTrainingEntryRefresh();
+      if (survivalTimerId) {
+        clearInterval(survivalTimerId);
+        survivalTimerId = null;
+      }
+      if (dom.gameSection) dom.gameSection.classList.remove("training-prestart");
+      currentRunAttempts = [];
+      isPlaying = false;
+      gameOver = false;
+    }
+
+    function clearDailyTaskPlay() {
+      teardownDailyTaskPlaySession();
     }
 
     function pinTrainingLevelFromDailyTask() {
@@ -7968,14 +7991,7 @@
       });
     }
 
-    function goDailyTaskListFromSettlement() {
-      hideDailyTaskSettlement();
-      dailyTaskPlay = null;
-      window.jmlDailyTaskPin = null;
-      resetDailyTaskGameOverButtons();
-      if (dom.playAgainBtn) dom.playAgainBtn.style.display = "none";
-      if (dom.gameOverPanel) dom.gameOverPanel.style.display = "none";
-      setGameOverLayout(false);
+    function hideDailyTaskModeSections() {
       if (dom.gameSection) {
         dom.gameSection.classList.remove("visible");
         dom.gameSection.classList.remove("training-prestart");
@@ -7990,6 +8006,11 @@
         primeSection.style.display = "none";
         primeSection.classList.remove("visible");
       }
+    }
+
+    function goDailyTaskListFromSettlement() {
+      teardownDailyTaskPlaySession();
+      hideDailyTaskModeSections();
       void showDailyTaskView();
     }
 
@@ -8002,25 +8023,15 @@
       }
       if (dom.gameOverPanel) dom.gameOverPanel.style.display = "none";
       setGameOverLayout(false);
-      if (dom.gameSection) {
-        dom.gameSection.classList.remove("visible");
-        dom.gameSection.classList.remove("training-prestart");
-      }
-      hidePerfectSquareSection();
-      hideDivisibilitySection();
-      hideFactorsMultiplesSection();
-      hideDecimalSection();
-      hideMemoryTrainingSection();
-      const primeSection = document.getElementById("prime-composite-section");
-      if (primeSection) {
-        primeSection.style.display = "none";
-        primeSection.classList.remove("visible");
-      }
+      setTrainingSummaryLayout(false);
+      hideDailyTaskModeSections();
       void startDailyTaskChallenge(taskId);
     }
 
     async function startDailyTaskChallenge(taskId) {
       if (isGuestMode) return;
+      // 防御：上一局若经「返回首页」离开，结算层可能仍挂在题卡上
+      hideDailyTaskSettlement();
       const queue = ((lastDailyTaskAdvice && lastDailyTaskAdvice.queue) || []).filter(function (s) {
         return s && (s.status === "active" || s.status === "pending");
       });
@@ -8085,11 +8096,9 @@
         return;
       }
       gameMode = "training";
-      pinTrainingLevelFromDailyTask();
       writeGameSubtitleForMode("training");
-      setTrainingPickPendingUi(false);
       showGameSection();
-      await ensureTrainingEntryReadyAsync();
+      await showTrainingPrestart();
     }
 
     function hideDailyTaskDoneFloat() {
