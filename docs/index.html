@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Number Sense Lab</title>
   <script src="config.js?v=43"></script>
-  <script src="shared/app-version.js?v=146"></script>
+  <script src="shared/app-version.js?v=147"></script>
   <style>
     :root {
       --bg: #e6f3ff;
@@ -6006,11 +6006,11 @@
   <script src="shared/special-mode-run-outcome.js?v=52"></script>
   <script src="shared/monthly-report-fake.js?v=23"></script>
   <script src="achievements-client.js?v=9"></script>
-  <script src="perfect-square-page.js?v=58"></script>
+  <script src="perfect-square-page.js?v=59"></script>
   <script src="memory-training-page.js?v=2"></script>
-  <script src="divisibility-page.js?v=23"></script>
-  <script src="factors-multiples-page.js?v=10"></script>
-  <script src="decimal-page.js?v=23"></script>
+  <script src="divisibility-page.js?v=24"></script>
+  <script src="factors-multiples-page.js?v=11"></script>
+  <script src="decimal-page.js?v=24"></script>
   <script>
     // ====== 后台管理面板（Admin Panel）DOM ======
     // 管理面板插入到body最底部
@@ -11152,7 +11152,6 @@
       const startLevel = expandRunStartLevel;
       let outcome = resolveExpandRunOutcome(startLevel, expandWrongCount, expandUnlockedMaxBeforeRun);
 
-      // 先入库再选关：解锁仍用 special-mode；选关看热图梯子/刷弱项（不看本局 0/1 错）
       let speedMeta = null;
       try {
         speedMeta = await buildSingleLevelSpeedMeta(
@@ -11164,63 +11163,10 @@
       } catch (e) {
         console.warn("拆括号局速度快照失败", e);
       }
-      await appendRun(
-        durationSec,
-        expandScore,
-        startLevel,
-        expandWrongCount,
-        "expandBrackets",
-        expandAttempts.slice(),
-        undefined,
-        undefined,
-        { trainingMeta: speedMeta || { pickedLevel: startLevel } }
-      );
-
-      let pickLv = null;
-      try {
-        pickLv = await resolveExpandRecommendedLevel(
-          Math.max(
-            Math.floor(Number(outcome.savedUnlockedMax) || 0),
-            Math.floor(Number(expandUnlockedMaxBeforeRun) || 0)
-          )
-        );
-      } catch (e) {
-        console.warn("拆括号选关失败，沿用局末默认", e);
-      }
-      if (pickLv != null) {
-        outcome = Object.assign({}, outcome, {
-          playAgainLevel: pickLv,
-          savedCurrent: pickLv,
-        });
-      }
+      const trainingMeta = speedMeta || { pickedLevel: startLevel };
 
       expandPrestartLevel = outcome.playAgainLevel;
       expandLevel = outcome.playAgainLevel;
-
-      await saveExpandBracketsProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
-
-      // 结算展示：隐藏选项/解析/题面（与训练模式结算态一致，避免选项占位把结算卡顶下去）
-      hideExpandExplain();
-      setExpandGameCardGameOver(true);
-      if (dom.expandQuestionText) {
-        dom.expandQuestionText.textContent = "";
-        dom.expandQuestionText.style.display = "none";
-      }
-      hideExpandQuestionSubtext();
-      if (dom.expandGameOverPanel) dom.expandGameOverPanel.style.display = "";
-      if (dom.expandGameOverTitle) dom.expandGameOverTitle.textContent = t("expand.end.title");
-      if (dom.expandGoDurationLabel) dom.expandGoDurationLabel.textContent = t("expand.end.time");
-      if (dom.expandGoDuration) dom.expandGoDuration.textContent = formatCompactRunTime(durationSec);
-      if (dom.expandGoScoreLabel) dom.expandGoScoreLabel.textContent = t("expand.end.level");
-      if (dom.expandGoScore) dom.expandGoScore.textContent = `L${startLevel + 1}`;
-      if (dom.expandGoWrongLabel) dom.expandGoWrongLabel.textContent = t("expand.end.wrong");
-      if (dom.expandGoWrong) dom.expandGoWrong.textContent = String(expandWrongCount);
-      if (dom.expandScoreText) dom.expandScoreText.textContent = String(expandScore);
-      if (dom.expandGoResultLabel) dom.expandGoResultLabel.textContent = t("expand.end.result");
-      if (dom.expandGoResult) {
-        dom.expandGoResult.textContent = t("expand.result." + outcome.resultKey);
-      }
-      if (dom.expandPlayAgainBtn) dom.expandPlayAgainBtn.style.display = "";
       {
         const u = getActiveUserCache();
         if (u) {
@@ -11229,12 +11175,66 @@
           if (isGuestMode) persistGuestUserCache();
         }
       }
-      renderExpandLevelSelect();
-      syncExpandLevelTexts();
-      setExpandHistoryVisible(true);
-      renderExpandBracketsRecentRuns();
-      gameOver = true;
-      updateGlobalBackButtonState();
+
+      // 先出结算 UI，再入库/选关
+      hideExpandExplain();
+      setExpandGameCardGameOver(true);
+      if (dom.expandQuestionText) {
+        dom.expandQuestionText.textContent = "";
+        dom.expandQuestionText.style.display = "none";
+      }
+      hideExpandQuestionSubtext();
+
+      const applyRecommendAndProgress = async function () {
+        let pickLv = null;
+        try {
+          pickLv = await resolveExpandRecommendedLevel(
+            Math.max(
+              Math.floor(Number(outcome.savedUnlockedMax) || 0),
+              Math.floor(Number(expandUnlockedMaxBeforeRun) || 0)
+            )
+          );
+        } catch (e) {
+          console.warn("拆括号选关失败，沿用局末默认", e);
+        }
+        if (pickLv != null) {
+          outcome = Object.assign({}, outcome, {
+            playAgainLevel: pickLv,
+            savedCurrent: pickLv,
+          });
+          expandPrestartLevel = pickLv;
+          expandLevel = pickLv;
+          const u = getActiveUserCache();
+          if (u) u.levelExpandBracketsCurrentLevel = pickLv;
+          if (dom.expandGoResult && !isDailyTaskPlay()) {
+            dom.expandGoResult.textContent = t("expand.result." + outcome.resultKey);
+          }
+        }
+        await saveExpandBracketsProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+        renderExpandLevelSelect();
+        syncExpandLevelTexts();
+      };
+
+      const doSave = async function () {
+        const ok = await appendRun(
+          durationSec,
+          expandScore,
+          startLevel,
+          expandWrongCount,
+          "expandBrackets",
+          expandAttempts.slice(),
+          undefined,
+          undefined,
+          { trainingMeta: trainingMeta }
+        );
+        if (ok === false) throw new Error("expand_brackets_save_failed");
+        try {
+          await applyRecommendAndProgress();
+        } catch (e) {
+          console.warn("拆括号选关/进度同步失败", e);
+        }
+      };
+
       if (isDailyTaskPlay()) {
         const card = document.getElementById("expand-game-card");
         await finishDailyTaskSettlement({
@@ -11243,10 +11243,37 @@
           durationSec: durationSec,
           mountEl: card,
           hideEls: [dom.expandGameOverPanel].filter(Boolean),
+          saveFn: doSave,
         });
       } else {
+        if (dom.expandGameOverPanel) dom.expandGameOverPanel.style.display = "";
+        if (dom.expandGameOverTitle) dom.expandGameOverTitle.textContent = t("expand.end.title");
+        if (dom.expandGoDurationLabel) dom.expandGoDurationLabel.textContent = t("expand.end.time");
+        if (dom.expandGoDuration) dom.expandGoDuration.textContent = formatCompactRunTime(durationSec);
+        if (dom.expandGoScoreLabel) dom.expandGoScoreLabel.textContent = t("expand.end.level");
+        if (dom.expandGoScore) dom.expandGoScore.textContent = `L${startLevel + 1}`;
+        if (dom.expandGoWrongLabel) dom.expandGoWrongLabel.textContent = t("expand.end.wrong");
+        if (dom.expandGoWrong) dom.expandGoWrong.textContent = String(expandWrongCount);
+        if (dom.expandScoreText) dom.expandScoreText.textContent = String(expandScore);
+        if (dom.expandGoResultLabel) dom.expandGoResultLabel.textContent = t("expand.end.result");
+        if (dom.expandGoResult) {
+          dom.expandGoResult.textContent = t("expand.result." + outcome.resultKey);
+        }
+        if (dom.expandPlayAgainBtn) dom.expandPlayAgainBtn.style.display = "";
         applyGuestConvertTip(dom.expandGameOverPanel);
+        try {
+          await doSave();
+        } catch (e) {
+          console.warn("拆括号局末保存/选关失败", e);
+          void saveExpandBracketsProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+        }
       }
+      renderExpandLevelSelect();
+      syncExpandLevelTexts();
+      setExpandHistoryVisible(true);
+      renderExpandBracketsRecentRuns();
+      gameOver = true;
+      updateGlobalBackButtonState();
     }
 
     /** 拆括号开局前：难度选择 + 开始按钮（与刚进入模式时一致） */
@@ -19631,11 +19658,11 @@
     }
 
     /**
-     * 小数 / 平方数 / 整除 Z1–Z4 / 因倍：本局均速 + 开局加权速客户端诊断快照。
-     * 入库权威 heatAvgSecAtStart 由服务端 append 前按既有 runs 计算。
+     * 小数 / 平方数 / 整除 Z1–Z4 / 因倍 / 拆括号：只算本局均速（本地）。
+     * 开局加权速 heatAvgSecAtStart 由服务端 append 前按既有 runs 权威写入；前端不再拉全量 runs。
      * 整除 Z5 不写速度字段（Report 显示 —）。
-     * 二选一（整除 / 拆括号）：本局均速 = 整局时长/题数（与热图速度口径一致）。
-     * 因倍 Y1–Y6 填空：答对题 timeSpentMs 几何均。
+     * 二选一（整除 / 拆括号）：本局均速 = 整局时长/题数。
+     * 因倍等填空：答对题 timeSpentMs 几何均。
      * @param {object} [opts] { durationSec }
      */
     async function buildSingleLevelSpeedMeta(mode, levelIndex, attempts, opts) {
@@ -19670,42 +19697,8 @@
             : m === "expandBrackets"
               ? 5
               : 4;
-      const modes = cat && Array.isArray(cat.modes) ? cat.modes : [m];
       const choiceRunSpeed = m === "divisibility" || m === "expandBrackets";
-
-      let heatMeanLnAtStartClient = null;
-      let heatAvgSecAtStartClient = null;
-      let capMs = 60 * 1000;
-      try {
-        const fetchCohort =
-          m === "decimal"
-            ? fetchPublicDecimalCohort
-            : m === "perfectSquare"
-              ? fetchPublicPerfectSquareCohort
-              : m === "factorsMultiples"
-                ? fetchPublicFactorsMultiplesCohort
-                : m === "expandBrackets"
-                  ? fetchPublicExpandBracketsCohort
-                  : fetchPublicDivisibilityCohort;
-        const [runs, cohort] = await Promise.all([fetchRunsForTrainingHeatmap(), fetchCohort()]);
-        capMs = cohort && Number(cohort.timeSpentMsCap) ? Number(cohort.timeSpentMsCap) : 60 * 1000;
-        if (HM && typeof HM.buildHeatmapCells === "function") {
-          const heat = HM.buildHeatmapCells({
-            runs: runs || [],
-            cohort: cohort && cohort.ok ? cohort : null,
-            modes: modes,
-            levelCount: levelCount,
-            maxTimeSpentMs: capMs,
-          });
-          const cell = getHeatCellForLevel(heat, Math.min(levelCount - 1, lv));
-          if (cell && cell.meanLnCorrect != null && Number.isFinite(Number(cell.meanLnCorrect))) {
-            heatMeanLnAtStartClient = Number(cell.meanLnCorrect);
-            heatAvgSecAtStartClient = secFromMeanLn(heatMeanLnAtStartClient);
-          }
-        }
-      } catch (e) {
-        console.warn("单关开局加权速诊断快照失败", e);
-      }
+      const capMs = 60 * 1000;
 
       let runMeanLn = null;
       let runAvgSec = null;
@@ -19731,8 +19724,6 @@
 
       return {
         pickedLevel: lv,
-        heatMeanLnAtStartClient: heatMeanLnAtStartClient,
-        heatAvgSecAtStartClient: heatAvgSecAtStartClient,
         runMeanLn: runMeanLn,
         runAvgSec: runAvgSec,
       };

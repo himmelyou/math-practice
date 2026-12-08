@@ -905,40 +905,10 @@
         console.warn("因数倍数局速度快照失败", e);
       }
     }
-    await deps.appendRun(
-      durationSec,
-      awardedScore,
-      startLevel,
-      fmWrongCount,
-      "factorsMultiples",
-      fmAttempts.slice(),
-      undefined,
-      undefined,
-      { trainingMeta: speedMeta || { pickedLevel: startLevel } }
-    );
-
-    let brushLv = null;
-    try {
-      brushLv = await resolveFmRecommendedLevel(
-        Math.max(
-          Math.floor(Number(outcome.savedUnlockedMax) || 0),
-          Math.floor(Number(fmUnlockedMaxBeforeRun) || 0)
-        )
-      );
-    } catch (e) {
-      console.warn("因数倍数选关失败，沿用局末默认", e);
-    }
-    if (brushLv != null) {
-      outcome = Object.assign({}, outcome, {
-        playAgainLevel: brushLv,
-        savedCurrent: brushLv,
-      });
-    }
+    const trainingMeta = speedMeta || { pickedLevel: startLevel };
 
     fmPrestartLevel = outcome.playAgainLevel;
     fmLevel = outcome.playAgainLevel;
-
-    saveFactorsMultiplesProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
 
     if (deps.getCachedUser()) {
       deps.getCachedUser().levelFactorsMultiplesCurrentLevel = outcome.savedCurrent;
@@ -967,6 +937,57 @@
     const recent = document.getElementById("fm-recent-card");
     if (recent) recent.style.display = "";
 
+    const applyRecommendAndProgress = async function () {
+      let brushLv = null;
+      try {
+        brushLv = await resolveFmRecommendedLevel(
+          Math.max(
+            Math.floor(Number(outcome.savedUnlockedMax) || 0),
+            Math.floor(Number(fmUnlockedMaxBeforeRun) || 0)
+          )
+        );
+      } catch (e) {
+        console.warn("因数倍数选关失败，沿用局末默认", e);
+      }
+      if (brushLv != null) {
+        outcome = Object.assign({}, outcome, {
+          playAgainLevel: brushLv,
+          savedCurrent: brushLv,
+        });
+        fmPrestartLevel = brushLv;
+        fmLevel = brushLv;
+        if (deps.getCachedUser()) {
+          deps.getCachedUser().levelFactorsMultiplesCurrentLevel = brushLv;
+        }
+        if (dom().fmFinishResult && !(typeof deps.isDailyTaskPlay === "function" && deps.isDailyTaskPlay())) {
+          dom().fmFinishResult.textContent = t("expand.result." + outcome.resultKey);
+        }
+      }
+      await saveFactorsMultiplesProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+      renderFmLevelSelect();
+      syncFmLevelTexts();
+    };
+
+    const doSave = async function () {
+      const ok = await deps.appendRun(
+        durationSec,
+        awardedScore,
+        startLevel,
+        fmWrongCount,
+        "factorsMultiples",
+        fmAttempts.slice(),
+        undefined,
+        undefined,
+        { trainingMeta: trainingMeta }
+      );
+      if (ok === false) throw new Error("factors_multiples_save_failed");
+      try {
+        await applyRecommendAndProgress();
+      } catch (e) {
+        console.warn("因数倍数选关/进度同步失败", e);
+      }
+    };
+
     const fromDailyTask =
       typeof deps.isDailyTaskPlay === "function" && deps.isDailyTaskPlay();
     if (fromDailyTask && typeof deps.finishDailyTaskSettlement === "function") {
@@ -980,6 +1001,7 @@
         durationSec: durationSec,
         mountEl: mount,
         hideEls: inner ? [inner] : [],
+        saveFn: doSave,
       });
     } else {
       if (dom().fmFinishTitle) dom().fmFinishTitle.textContent = t("expand.end.title");
@@ -998,6 +1020,12 @@
       }
       if (typeof deps.applyGuestConvertTip === "function") {
         deps.applyGuestConvertTip(document.getElementById("fm-finished-panel-inner"));
+      }
+      try {
+        await doSave();
+      } catch (e) {
+        console.warn("因数倍数局末保存/选关失败", e);
+        void saveFactorsMultiplesProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
       }
     }
     if (inGuestMode() && typeof deps.persistGuestUserCache === "function") {

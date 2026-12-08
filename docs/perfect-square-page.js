@@ -750,40 +750,14 @@
         console.warn("平方数局速度快照失败", e);
       }
     }
-    await deps.appendRun(
-      durationSec,
-      psScore,
-      startLevel,
-      psWrongCount,
-      "perfectSquare",
-      psAttempts.slice(),
-      undefined,
-      undefined,
-      { trainingMeta: speedMeta || { pickedLevel: startLevel } }
-    );
-
-    let pickLv = null;
-    try {
-      pickLv = await resolvePerfectSquareRecommendedLevel(
-        Math.max(
-          Math.floor(Number(outcome.savedUnlockedMax) || 0),
-          Math.floor(Number(psUnlockedMaxBeforeRun) || 0)
-        )
-      );
-    } catch (e) {
-      console.warn("平方数选关失败，沿用局末默认", e);
-    }
-    if (pickLv != null) {
-      outcome = Object.assign({}, outcome, {
-        playAgainLevel: pickLv,
-        savedCurrent: pickLv,
-      });
-    }
+    const trainingMeta = speedMeta || { pickedLevel: startLevel };
 
     psPrestartLevel = outcome.playAgainLevel;
     psLevel = outcome.playAgainLevel;
-
-    savePerfectSquareProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+    if (deps.getCachedUser()) {
+      deps.getCachedUser().levelPerfectSquareCurrentLevel = outcome.savedCurrent;
+      deps.getCachedUser().levelPerfectSquareUnlockedMax = outcome.savedUnlockedMax;
+    }
 
     setPsSoftKeyboardVisible(false);
     setPsGameCardGameOver(true);
@@ -792,6 +766,58 @@
       dom().psQuestionText.style.display = "none";
     }
     hidePsQuestionSubtext();
+
+    const applyRecommendAndProgress = async function () {
+      let pickLv = null;
+      try {
+        pickLv = await resolvePerfectSquareRecommendedLevel(
+          Math.max(
+            Math.floor(Number(outcome.savedUnlockedMax) || 0),
+            Math.floor(Number(psUnlockedMaxBeforeRun) || 0)
+          )
+        );
+      } catch (e) {
+        console.warn("平方数选关失败，沿用局末默认", e);
+      }
+      if (pickLv != null) {
+        outcome = Object.assign({}, outcome, {
+          playAgainLevel: pickLv,
+          savedCurrent: pickLv,
+        });
+        psPrestartLevel = pickLv;
+        psLevel = pickLv;
+        if (deps.getCachedUser()) {
+          deps.getCachedUser().levelPerfectSquareCurrentLevel = pickLv;
+        }
+        if (dom().psGoResult && !(typeof deps.isDailyTaskPlay === "function" && deps.isDailyTaskPlay())) {
+          dom().psGoResult.textContent = t("expand.result." + outcome.resultKey);
+        }
+      }
+      await savePerfectSquareProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+      renderPsLevelSelect();
+      syncPsLevelTexts();
+    };
+
+    const doSave = async function () {
+      const ok = await deps.appendRun(
+        durationSec,
+        psScore,
+        startLevel,
+        psWrongCount,
+        "perfectSquare",
+        psAttempts.slice(),
+        undefined,
+        undefined,
+        { trainingMeta: trainingMeta }
+      );
+      if (ok === false) throw new Error("perfect_square_save_failed");
+      try {
+        await applyRecommendAndProgress();
+      } catch (e) {
+        console.warn("平方数选关/进度同步失败", e);
+      }
+    };
+
     const fromDailyTask =
       typeof deps.isDailyTaskPlay === "function" && deps.isDailyTaskPlay();
     if (fromDailyTask && typeof deps.finishDailyTaskSettlement === "function") {
@@ -804,6 +830,7 @@
         durationSec: durationSec,
         mountEl: mount,
         hideEls: dom().psGameOverPanel ? [dom().psGameOverPanel] : [],
+        saveFn: doSave,
       });
     } else {
       if (dom().psGameOverPanel) dom().psGameOverPanel.style.display = "";
@@ -824,6 +851,12 @@
       if (dom().psPlayAgainBtn) dom().psPlayAgainBtn.style.display = "";
       if (typeof deps.applyGuestConvertTip === "function") {
         deps.applyGuestConvertTip(dom().psGameOverPanel);
+      }
+      try {
+        await doSave();
+      } catch (e) {
+        console.warn("平方数局末保存/选关失败", e);
+        void savePerfectSquareProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
       }
     }
     if (deps.getCachedUser()) {

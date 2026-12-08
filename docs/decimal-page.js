@@ -698,7 +698,6 @@
     const startLevel = decRunStartLevel;
     let outcome = resolveDecRunOutcome(startLevel, decWrongCount, decUnlockedMaxBeforeRun);
 
-    // 先入库再选关：解锁仍用 special-mode；选关看热图梯子/刷弱项（不看本局 0/1 错）
     let speedMeta = null;
     if (typeof deps.buildSingleLevelSpeedMeta === "function") {
       try {
@@ -707,40 +706,14 @@
         console.warn("小数局速度快照失败", e);
       }
     }
-    await deps.appendRun(
-      durationSec,
-      decScore,
-      startLevel,
-      decWrongCount,
-      "decimal",
-      decAttempts.slice(),
-      undefined,
-      undefined,
-      { trainingMeta: speedMeta || { pickedLevel: startLevel } }
-    );
-
-    let pickLv = null;
-    try {
-      pickLv = await resolveDecimalRecommendedLevel(
-        Math.max(
-          Math.floor(Number(outcome.savedUnlockedMax) || 0),
-          Math.floor(Number(decUnlockedMaxBeforeRun) || 0)
-        )
-      );
-    } catch (e) {
-      console.warn("小数选关失败，沿用局末默认", e);
-    }
-    if (pickLv != null) {
-      outcome = Object.assign({}, outcome, {
-        playAgainLevel: pickLv,
-        savedCurrent: pickLv,
-      });
-    }
+    const trainingMeta = speedMeta || { pickedLevel: startLevel };
 
     decPrestartLevel = outcome.playAgainLevel;
     decLevel = outcome.playAgainLevel;
-
-    saveDecimalProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+    if (deps.getCachedUser()) {
+      deps.getCachedUser().levelDecimalCurrentLevel = outcome.savedCurrent;
+      deps.getCachedUser().levelDecimalUnlockedMax = outcome.savedUnlockedMax;
+    }
 
     setDecSoftKeyboardVisible(false);
     setDecGameCardGameOver(true);
@@ -750,6 +723,58 @@
       dom().decQuestionText.style.display = "none";
     }
     hideDecQuestionSubtext();
+
+    const applyRecommendAndProgress = async function () {
+      let pickLv = null;
+      try {
+        pickLv = await resolveDecimalRecommendedLevel(
+          Math.max(
+            Math.floor(Number(outcome.savedUnlockedMax) || 0),
+            Math.floor(Number(decUnlockedMaxBeforeRun) || 0)
+          )
+        );
+      } catch (e) {
+        console.warn("小数选关失败，沿用局末默认", e);
+      }
+      if (pickLv != null) {
+        outcome = Object.assign({}, outcome, {
+          playAgainLevel: pickLv,
+          savedCurrent: pickLv,
+        });
+        decPrestartLevel = pickLv;
+        decLevel = pickLv;
+        if (deps.getCachedUser()) {
+          deps.getCachedUser().levelDecimalCurrentLevel = pickLv;
+        }
+        if (dom().decGoResult && !(typeof deps.isDailyTaskPlay === "function" && deps.isDailyTaskPlay())) {
+          dom().decGoResult.textContent = t("expand.result." + outcome.resultKey);
+        }
+      }
+      await saveDecimalProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+      renderDecLevelSelect();
+      syncDecLevelTexts();
+    };
+
+    const doSave = async function () {
+      const ok = await deps.appendRun(
+        durationSec,
+        decScore,
+        startLevel,
+        decWrongCount,
+        "decimal",
+        decAttempts.slice(),
+        undefined,
+        undefined,
+        { trainingMeta: trainingMeta }
+      );
+      if (ok === false) throw new Error("decimal_save_failed");
+      try {
+        await applyRecommendAndProgress();
+      } catch (e) {
+        console.warn("小数选关/进度同步失败", e);
+      }
+    };
+
     const fromDailyTask =
       typeof deps.isDailyTaskPlay === "function" && deps.isDailyTaskPlay();
     if (fromDailyTask && typeof deps.finishDailyTaskSettlement === "function") {
@@ -762,6 +787,7 @@
         durationSec: durationSec,
         mountEl: mount,
         hideEls: dom().decGameOverPanel ? [dom().decGameOverPanel] : [],
+        saveFn: doSave,
       });
     } else {
       if (dom().decGameOverPanel) dom().decGameOverPanel.style.display = "";
@@ -782,6 +808,12 @@
       if (dom().decPlayAgainBtn) dom().decPlayAgainBtn.style.display = "";
       if (typeof deps.applyGuestConvertTip === "function") {
         deps.applyGuestConvertTip(dom().decGameOverPanel);
+      }
+      try {
+        await doSave();
+      } catch (e) {
+        console.warn("小数局末保存/选关失败", e);
+        void saveDecimalProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
       }
     }
     if (deps.getCachedUser()) {

@@ -764,7 +764,6 @@
     let outcome = resolveDivRunOutcome(startLevel, divWrongCount, divUnlockedMaxBeforeRun);
 
     const awardedScore = Math.max(0, divScore);
-    // 先入库再选关：解锁仍用 special-mode；选关看热图梯子/通关后刷弱项
     let speedMeta = null;
     if (typeof deps.buildSingleLevelSpeedMeta === "function") {
       try {
@@ -775,40 +774,10 @@
         console.warn("整除局速度快照失败", e);
       }
     }
-    await deps.appendRun(
-      durationSec,
-      awardedScore,
-      startLevel,
-      divWrongCount,
-      "divisibility",
-      divAttempts.slice(),
-      undefined,
-      undefined,
-      { trainingMeta: speedMeta || { pickedLevel: startLevel } }
-    );
-
-    let brushLv = null;
-    try {
-      brushLv = await resolveDivisibilityRecommendedLevel(
-        Math.max(
-          Math.floor(Number(outcome.savedUnlockedMax) || 0),
-          Math.floor(Number(divUnlockedMaxBeforeRun) || 0)
-        )
-      );
-    } catch (e) {
-      console.warn("整除选关失败，沿用局末默认", e);
-    }
-    if (brushLv != null) {
-      outcome = Object.assign({}, outcome, {
-        playAgainLevel: brushLv,
-        savedCurrent: brushLv,
-      });
-    }
+    const trainingMeta = speedMeta || { pickedLevel: startLevel };
 
     divPrestartLevel = outcome.playAgainLevel;
     divLevel = outcome.playAgainLevel;
-
-    saveDivisibilityProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
 
     if (deps.getCachedUser()) {
       deps.getCachedUser().levelDivisibilityCurrentLevel = outcome.savedCurrent;
@@ -816,7 +785,6 @@
       if (!Array.isArray(deps.getCachedUser().recentDivisibilityRuns)) {
         deps.getCachedUser().recentDivisibilityRuns = [];
       }
-      // appendRun 的 sync 路径若漏写 recent，这里兜底保证本局立刻出现在列表
       const list = deps.getCachedUser().recentDivisibilityRuns;
       const latestTs = list.length && list[0] && list[0].ts != null ? Number(list[0].ts) : 0;
       const nowTs = Date.now();
@@ -834,9 +802,61 @@
       }
     }
 
+    // 先出结算，再入库/选关（避免满档用户拉 runs / POST 堵住结算页）
     setDivPanel("finished");
     const recent = document.getElementById("div-recent-card");
     if (recent) recent.style.display = "";
+
+    const applyRecommendAndProgress = async function () {
+      let brushLv = null;
+      try {
+        brushLv = await resolveDivisibilityRecommendedLevel(
+          Math.max(
+            Math.floor(Number(outcome.savedUnlockedMax) || 0),
+            Math.floor(Number(divUnlockedMaxBeforeRun) || 0)
+          )
+        );
+      } catch (e) {
+        console.warn("整除选关失败，沿用局末默认", e);
+      }
+      if (brushLv != null) {
+        outcome = Object.assign({}, outcome, {
+          playAgainLevel: brushLv,
+          savedCurrent: brushLv,
+        });
+        divPrestartLevel = brushLv;
+        divLevel = brushLv;
+        if (deps.getCachedUser()) {
+          deps.getCachedUser().levelDivisibilityCurrentLevel = brushLv;
+        }
+        if (dom().divFinishResult && !(typeof deps.isDailyTaskPlay === "function" && deps.isDailyTaskPlay())) {
+          dom().divFinishResult.textContent = t("expand.result." + outcome.resultKey);
+        }
+      }
+      await saveDivisibilityProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+      renderDivLevelSelect();
+      syncDivLevelTexts();
+    };
+
+    const doSave = async function () {
+      const ok = await deps.appendRun(
+        durationSec,
+        awardedScore,
+        startLevel,
+        divWrongCount,
+        "divisibility",
+        divAttempts.slice(),
+        undefined,
+        undefined,
+        { trainingMeta: trainingMeta }
+      );
+      if (ok === false) throw new Error("divisibility_save_failed");
+      try {
+        await applyRecommendAndProgress();
+      } catch (e) {
+        console.warn("整除选关/进度同步失败", e);
+      }
+    };
 
     const fromDailyTask =
       typeof deps.isDailyTaskPlay === "function" && deps.isDailyTaskPlay();
@@ -852,6 +872,7 @@
         durationSec: durationSec,
         mountEl: mount,
         hideEls: inner ? [inner] : [],
+        saveFn: doSave,
       });
     } else {
       if (dom().divFinishTitle) dom().divFinishTitle.textContent = t("expand.end.title");
@@ -870,6 +891,12 @@
       }
       if (typeof deps.applyGuestConvertTip === "function") {
         deps.applyGuestConvertTip(document.getElementById("div-finished-panel-inner"));
+      }
+      try {
+        await doSave();
+      } catch (e) {
+        console.warn("整除局末保存/选关失败", e);
+        void saveDivisibilityProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
       }
     }
     if (inGuestMode() && typeof deps.persistGuestUserCache === "function") {
