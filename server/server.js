@@ -575,6 +575,37 @@ function clearJsonCacheFor(filePath) {
   jsonReadCache.delete(filePath);
 }
 
+/** 深拷贝，避免并发改到 readJson 缓存里的同一引用 */
+function cloneJsonData(data) {
+  return JSON.parse(JSON.stringify(data));
+}
+
+/**
+ * 串行化对 users.json 的读改写，避免注册竞态写出重复用户名 / 互相覆盖。
+ * mutator(data) 可同步或返回 Promise；返回 { write:false } 则不落盘。
+ */
+let usersFileWriteChain = Promise.resolve();
+function enqueueUsersFileMutation(mutator) {
+  const run = usersFileWriteChain.then(async () => {
+    const data = cloneJsonData(readJson(USERS_FILE, { users: [] }));
+    if (!Array.isArray(data.users)) data.users = [];
+    const result = await mutator(data);
+    if (!result || result.write !== false) {
+      writeJson(USERS_FILE, data);
+    }
+    return result;
+  });
+  usersFileWriteChain = run.then(
+    function () {
+      return undefined;
+    },
+    function () {
+      return undefined;
+    }
+  );
+  return run;
+}
+
 /** runs 分用户存储（原 runs.json 只读迁移/核对，业务读写走 by-user） */
 const runsStore = createRunsStore({
   dataDir: DATA_DIR,
@@ -3110,66 +3141,77 @@ app.post("/api/register", async (req, res) => {
   if (g.error) {
     return res.json({ ok: false, error: g.error });
   }
-  const data = readJson(USERS_FILE, { users: [] });
-  if (dedupeUsernames.usernameTakenCaseInsensitive(data.users, name)) {
-    return res.json({ ok: false, error: "该用户名已存在" });
-  }
+  // hash 放在队列外，避免拖慢其它建号；落盘前在队列内再查重 + 深拷贝写
   const passwordHash = await bcrypt.hash(pwd, BCRYPT_ROUNDS);
-  const newUser = {
-    username: name,
-    password: passwordHash,
-    nickname: "",
-    avatarId: "",
-    levelIndex: 0,
-    bestLevelIndex: 0,
-    totalScore: 0,
-    bestSurvivalSec: 0,
-    bestScore: 0,
-    recentSurvivalRuns: [],
-    recentLevelRuns: [],
-    recentTrainingRuns: [],
-    recentPrimeCompositeRuns: [],
-    recentExpandBracketsRuns: [],
-    recentPerfectSquareRuns: [],
-    recentDecimalRuns: [],
-    recentDivisibilityRuns: [],
-    recentFactorsMultiplesRuns: [],
-    recentMemoryTrainingRuns: [],
-    bestMemoryInstantSpan: 0,
-    bestMemoryWorkingSpan: 0,
-    streakCurrent: 0,
-    streakBest: 0,
-    streakLastDate: "",
-    comboCurrent: 0,
-    comboBest: 0,
-    levelChallengeLastLevel: 0,
-    levelChallengeBestLevel: 0,
-    levelTrainingCurrentLevel: 0,
-    levelTrainingUnlockedMax: 0,
-    levelExpandBracketsCurrentLevel: 0,
-    levelExpandBracketsUnlockedMax: 0,
-    levelPerfectSquareCurrentLevel: 0,
-    levelPerfectSquareUnlockedMax: 0,
-    levelDecimalCurrentLevel: 0,
-    levelDecimalUnlockedMax: 0,
-    levelDivisibilityCurrentLevel: 0,
-    levelDivisibilityUnlockedMax: 0,
-    levelFactorsMultiplesCurrentLevel: 0,
-    levelFactorsMultiplesUnlockedMax: 0,
-    wrongAnswers: [],
-    wrongAnswersClearedBeforeTs: 0,
-    expandBracketsWrongAnswers: [],
-    achievements: {},
-    equippedBadges: [],
-    survivalUnlocked: false,
-    trainingL16Cleared: false,
-    heatmapL16Passed: false,
-    createdBy: "self",
-    createdAt: Date.now(),
-    grade: g.value,
-  };
-  data.users.push(newUser);
-  writeJson(USERS_FILE, data);
+  let newUser = null;
+  try {
+    const result = await enqueueUsersFileMutation(function (data) {
+      if (dedupeUsernames.usernameTakenCaseInsensitive(data.users, name)) {
+        return { write: false, ok: false, error: "该用户名已存在" };
+      }
+      newUser = {
+        username: name,
+        password: passwordHash,
+        nickname: "",
+        avatarId: "",
+        levelIndex: 0,
+        bestLevelIndex: 0,
+        totalScore: 0,
+        bestSurvivalSec: 0,
+        bestScore: 0,
+        recentSurvivalRuns: [],
+        recentLevelRuns: [],
+        recentTrainingRuns: [],
+        recentPrimeCompositeRuns: [],
+        recentExpandBracketsRuns: [],
+        recentPerfectSquareRuns: [],
+        recentDecimalRuns: [],
+        recentDivisibilityRuns: [],
+        recentFactorsMultiplesRuns: [],
+        recentMemoryTrainingRuns: [],
+        bestMemoryInstantSpan: 0,
+        bestMemoryWorkingSpan: 0,
+        streakCurrent: 0,
+        streakBest: 0,
+        streakLastDate: "",
+        comboCurrent: 0,
+        comboBest: 0,
+        levelChallengeLastLevel: 0,
+        levelChallengeBestLevel: 0,
+        levelTrainingCurrentLevel: 0,
+        levelTrainingUnlockedMax: 0,
+        levelExpandBracketsCurrentLevel: 0,
+        levelExpandBracketsUnlockedMax: 0,
+        levelPerfectSquareCurrentLevel: 0,
+        levelPerfectSquareUnlockedMax: 0,
+        levelDecimalCurrentLevel: 0,
+        levelDecimalUnlockedMax: 0,
+        levelDivisibilityCurrentLevel: 0,
+        levelDivisibilityUnlockedMax: 0,
+        levelFactorsMultiplesCurrentLevel: 0,
+        levelFactorsMultiplesUnlockedMax: 0,
+        wrongAnswers: [],
+        wrongAnswersClearedBeforeTs: 0,
+        expandBracketsWrongAnswers: [],
+        achievements: {},
+        equippedBadges: [],
+        survivalUnlocked: false,
+        trainingL16Cleared: false,
+        heatmapL16Passed: false,
+        createdBy: "self",
+        createdAt: Date.now(),
+        grade: g.value,
+      };
+      data.users.push(newUser);
+      return { ok: true };
+    });
+    if (!result || result.ok === false) {
+      return res.json({ ok: false, error: (result && result.error) || "该用户名已存在" });
+    }
+  } catch (e) {
+    console.warn("[register] users write failed", e && e.message ? e.message : e);
+    return res.status(500).json({ ok: false, error: "注册失败，请稍后重试" });
+  }
   syncAdminUsersIndexFromUser(newUser);
   const token = setAuthCookie(res, name);
   res.json({ ok: true, user: safeUserForStudent(newUser), token });
@@ -5382,69 +5424,80 @@ app.post("/api/admin/users", async (req, res) => {
   if (!isValidUsername(name)) {
     return res.json({ ok: false, error: "用户名 2-13 位，仅支持字母、数字、下划线" });
   }
-  const data = readJson(USERS_FILE, { users: [] });
-  if (dedupeUsernames.usernameTakenCaseInsensitive(data.users, name)) {
-    return res.json({ ok: false, error: "该用户名已存在" });
-  }
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-  data.users.push({
-    username: name,
-    password: passwordHash,
-    nickname: "",
-    levelIndex: 0,
-    bestLevelIndex: 0,
-    totalScore: 0,
-    bestSurvivalSec: 0,
-    bestScore: 0,
-    recentSurvivalRuns: [],
-    recentLevelRuns: [],
-    recentTrainingRuns: [],
-    recentPrimeCompositeRuns: [],
-    streakCurrent: 0,
-    streakBest: 0,
-    streakLastDate: "",
-    comboCurrent: 0,
-    comboBest: 0,
-    levelChallengeLastLevel: 0,
-    levelChallengeBestLevel: 0,
-    levelTrainingCurrentLevel: 0,
-    levelTrainingUnlockedMax: 0,
-    levelExpandBracketsCurrentLevel: 0,
-    levelExpandBracketsUnlockedMax: 0,
-    levelPerfectSquareCurrentLevel: 0,
-    levelPerfectSquareUnlockedMax: 0,
-    levelDecimalCurrentLevel: 0,
-    levelDecimalUnlockedMax: 0,
-    levelDivisibilityCurrentLevel: 0,
-    levelDivisibilityUnlockedMax: 0,
-    levelFactorsMultiplesCurrentLevel: 0,
-    levelFactorsMultiplesUnlockedMax: 0,
-    recentExpandBracketsRuns: [],
-    recentPerfectSquareRuns: [],
-    recentDecimalRuns: [],
-    recentDivisibilityRuns: [],
-    recentFactorsMultiplesRuns: [],
-    recentMemoryTrainingRuns: [],
-    bestMemoryInstantSpan: 0,
-    bestMemoryWorkingSpan: 0,
-    wrongAnswers: [],
-    wrongAnswersClearedBeforeTs: 0,
-    expandBracketsWrongAnswers: [],
-    achievements: {},
-    equippedBadges: [],
-    survivalUnlocked: false,
-    trainingL16Cleared: false,
-    heatmapL16Passed: false,
-    isTester: false,
-    isVip: false,
-    grade: null,
-    adminNote: "",
-    createdBy: "admin",
-    createdAt: Date.now(),
-  });
-  writeJson(USERS_FILE, data);
-  syncAdminUsersIndexFromUser(data.users[data.users.length - 1]);
-  res.json({ ok: true, users: data.users.map(safeUser) });
+  let created = null;
+  try {
+    const result = await enqueueUsersFileMutation(function (data) {
+      if (dedupeUsernames.usernameTakenCaseInsensitive(data.users, name)) {
+        return { write: false, ok: false, error: "该用户名已存在" };
+      }
+      created = {
+        username: name,
+        password: passwordHash,
+        nickname: "",
+        levelIndex: 0,
+        bestLevelIndex: 0,
+        totalScore: 0,
+        bestSurvivalSec: 0,
+        bestScore: 0,
+        recentSurvivalRuns: [],
+        recentLevelRuns: [],
+        recentTrainingRuns: [],
+        recentPrimeCompositeRuns: [],
+        streakCurrent: 0,
+        streakBest: 0,
+        streakLastDate: "",
+        comboCurrent: 0,
+        comboBest: 0,
+        levelChallengeLastLevel: 0,
+        levelChallengeBestLevel: 0,
+        levelTrainingCurrentLevel: 0,
+        levelTrainingUnlockedMax: 0,
+        levelExpandBracketsCurrentLevel: 0,
+        levelExpandBracketsUnlockedMax: 0,
+        levelPerfectSquareCurrentLevel: 0,
+        levelPerfectSquareUnlockedMax: 0,
+        levelDecimalCurrentLevel: 0,
+        levelDecimalUnlockedMax: 0,
+        levelDivisibilityCurrentLevel: 0,
+        levelDivisibilityUnlockedMax: 0,
+        levelFactorsMultiplesCurrentLevel: 0,
+        levelFactorsMultiplesUnlockedMax: 0,
+        recentExpandBracketsRuns: [],
+        recentPerfectSquareRuns: [],
+        recentDecimalRuns: [],
+        recentDivisibilityRuns: [],
+        recentFactorsMultiplesRuns: [],
+        recentMemoryTrainingRuns: [],
+        bestMemoryInstantSpan: 0,
+        bestMemoryWorkingSpan: 0,
+        wrongAnswers: [],
+        wrongAnswersClearedBeforeTs: 0,
+        expandBracketsWrongAnswers: [],
+        achievements: {},
+        equippedBadges: [],
+        survivalUnlocked: false,
+        trainingL16Cleared: false,
+        heatmapL16Passed: false,
+        isTester: false,
+        isVip: false,
+        grade: null,
+        adminNote: "",
+        createdBy: "admin",
+        createdAt: Date.now(),
+      };
+      data.users.push(created);
+      return { ok: true, users: data.users };
+    });
+    if (!result || result.ok === false) {
+      return res.json({ ok: false, error: (result && result.error) || "该用户名已存在" });
+    }
+    syncAdminUsersIndexFromUser(created);
+    res.json({ ok: true, users: (result.users || []).map(safeUser) });
+  } catch (e) {
+    console.warn("[admin create user] users write failed", e && e.message ? e.message : e);
+    return res.status(500).json({ ok: false, error: "创建失败，请稍后重试" });
+  }
 });
 
 // ========== 管理员：更新学员 ==========
@@ -5496,19 +5549,41 @@ function removeUsernameFromRankingFile(filePath, username) {
   return before - next.length;
 }
 
-/** 永久删除学员及其关联数据（管理员删号 / 后续自助删号共用） */
-function purgeUserCompletely(username) {
+/**
+ * 永久删除学员及其关联数据（管理员删号 / 后续自助删号共用）。
+ * users.json 里同名重复行会一并删掉（历史竞态可能写出多条）。
+ */
+async function purgeUserCompletely(username) {
   const name = String(username || "").trim();
   if (!name) {
     return { ok: false, error: "无效的用户名" };
   }
-  const data = readJson(USERS_FILE, { users: [] });
-  const idx = data.users.findIndex((u) => u.username === name);
-  if (idx === -1) {
-    return { ok: false, status: 404, error: "用户不存在" };
+  let usersAfter = [];
+  let userRowsRemoved = 0;
+  try {
+    const result = await enqueueUsersFileMutation(function (data) {
+      const before = data.users.length;
+      data.users = data.users.filter(function (u) {
+        return !(u && String(u.username) === name);
+      });
+      userRowsRemoved = before - data.users.length;
+      if (userRowsRemoved <= 0) {
+        return { write: false, ok: false, status: 404, error: "用户不存在" };
+      }
+      usersAfter = data.users;
+      return { ok: true };
+    });
+    if (!result || result.ok === false) {
+      return {
+        ok: false,
+        status: (result && result.status) || 404,
+        error: (result && result.error) || "用户不存在",
+      };
+    }
+  } catch (e) {
+    console.warn("[purgeUser] users write failed", e && e.message ? e.message : e);
+    return { ok: false, status: 500, error: "删除失败，请稍后重试" };
   }
-  data.users.splice(idx, 1);
-  writeJson(USERS_FILE, data);
   try {
     adminUsersIndex.removeUser(name);
   } catch (eIdx) {
@@ -5569,23 +5644,25 @@ function purgeUserCompletely(username) {
     username: name,
     purged: {
       user: true,
+      userRowsRemoved: userRowsRemoved,
       runs: runsRemoved,
       survivalRanking: survivalRankingRemoved,
       levelRanking: levelRankingRemoved,
       primeRanking: primeRankingRemoved,
+      divisibilityRanking: divisibilityRankingRemoved,
       feedback: feedbackRemoved,
       cohortStatsInvalidated,
     },
-    users: data.users,
+    users: usersAfter,
   };
 }
 
 // ========== 管理员：删除学员 ==========
-app.delete("/api/admin/users/:username", (req, res) => {
+app.delete("/api/admin/users/:username", async (req, res) => {
   if (!checkAdminPin(req)) {
     return res.status(403).json({ ok: false, error: "需要管理员口令" });
   }
-  const result = purgeUserCompletely(req.params.username);
+  const result = await purgeUserCompletely(req.params.username);
   if (!result.ok) {
     return res.status(result.status || 400).json({ ok: false, error: result.error });
   }
