@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Number Sense Lab</title>
   <script src="config.js?v=43"></script>
-  <script src="shared/app-version.js?v=153"></script>
+  <script src="shared/app-version.js?v=154"></script>
   <style>
     :root {
       --bg: #e6f3ff;
@@ -20446,18 +20446,25 @@
         return;
       }
 
-      const data = await apiLogin(username, password);
-      if (!data || !data.ok) {
-        errorEl.textContent = data && data.error ? data.error : t("login.error.loginFailed");
-        return;
-      }
-      cachedUser = data.user;
+      try {
+        const data = await apiLogin(username, password);
+        if (!data || !data.ok) {
+          errorEl.textContent = data && data.error ? data.error : t("login.error.loginFailed");
+          return;
+        }
+        cachedUser = data.user;
 
-      isGuestMode = false;
-      setCurrentUsername(username);
-      errorEl.textContent = "";
-      // 登录成功后硬刷新，拉取最新前端（token / 用户名已写入 localStorage + cookie）
-      hardReloadAfterAuth();
+        isGuestMode = false;
+        setCurrentUsername(username);
+        errorEl.textContent = "";
+        // 登录成功后硬刷新，拉取最新前端（token / 用户名已写入 localStorage + cookie）
+        hardReloadAfterAuth();
+      } catch (e) {
+        const detail = e && e.message ? String(e.message) : "";
+        errorEl.textContent = detail
+          ? t("login.error.loginFailed") + " (" + detail + ")"
+          : t("login.error.loginFailed");
+      }
     }
 
     async function handleRegister() {
@@ -20496,17 +20503,24 @@
         return;
       }
 
-      const data = await apiRegister(username, password, grade);
-      if (!data || !data.ok) {
-        errorEl.textContent = data && data.error ? data.error : t("login.error.registerFailed");
-        return;
-      }
-      cachedUser = data.user || { username, totalScore: 0, bestSurvivalSec: 0, bestScore: 0 };
+      try {
+        const data = await apiRegister(username, password, grade);
+        if (!data || !data.ok) {
+          errorEl.textContent = data && data.error ? data.error : t("login.error.registerFailed");
+          return;
+        }
+        cachedUser = data.user || { username, totalScore: 0, bestSurvivalSec: 0, bestScore: 0 };
 
-      isGuestMode = false;
-      setCurrentUsername(username);
-      errorEl.textContent = "";
-      hardReloadAfterAuth();
+        isGuestMode = false;
+        setCurrentUsername(username);
+        errorEl.textContent = "";
+        hardReloadAfterAuth();
+      } catch (e) {
+        const detail = e && e.message ? String(e.message) : "";
+        errorEl.textContent = detail
+          ? t("login.error.registerFailed") + " (" + detail + ")"
+          : t("login.error.registerFailed");
+      }
     }
 
     /** 登录/注册成功后带 cache-bust 进入主站，避免继续跑旧前端脚本 */

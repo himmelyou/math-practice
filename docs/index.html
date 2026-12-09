@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Number Sense Lab</title>
   <script src="config.js?v=43"></script>
-  <script src="shared/app-version.js?v=153"></script>
+  <script src="shared/app-version.js?v=154"></script>
   <style>
     :root {
       --bg: #e6f3ff;
@@ -677,15 +677,23 @@
           return;
         }
 
-        const data = await apiLogin(username, password);
-        if (!data || !data.ok) {
-          errorEl.textContent = data && data.error ? data.error : t("login.error.loginFailed");
+        try {
+          const data = await apiLogin(username, password);
+          if (!data || !data.ok) {
+            errorEl.textContent = data && data.error ? data.error : t("login.error.loginFailed");
+            resumeBgLoad();
+            return;
+          }
+          setCurrentUsername(username);
+          errorEl.textContent = "";
+          goApp();
+        } catch (e) {
+          const detail = e && e.message ? String(e.message) : "";
+          errorEl.textContent = detail
+            ? t("login.error.loginFailed") + " (" + detail + ")"
+            : t("login.error.loginFailed");
           resumeBgLoad();
-          return;
         }
-        setCurrentUsername(username);
-        errorEl.textContent = "";
-        goApp();
       }
 
       async function handleRegister() {
@@ -731,15 +739,23 @@
           return;
         }
 
-        const data = await apiRegister(username, password, grade);
-        if (!data || !data.ok) {
-          errorEl.textContent = data && data.error ? data.error : t("login.error.registerFailed");
+        try {
+          const data = await apiRegister(username, password, grade);
+          if (!data || !data.ok) {
+            errorEl.textContent = data && data.error ? data.error : t("login.error.registerFailed");
+            resumeBgLoad();
+            return;
+          }
+          setCurrentUsername(username);
+          errorEl.textContent = "";
+          goApp();
+        } catch (e) {
+          const detail = e && e.message ? String(e.message) : "";
+          errorEl.textContent = detail
+            ? t("login.error.registerFailed") + " (" + detail + ")"
+            : t("login.error.registerFailed");
           resumeBgLoad();
-          return;
         }
-        setCurrentUsername(username);
-        errorEl.textContent = "";
-        goApp();
       }
 
       function handleGuestEnter() {
