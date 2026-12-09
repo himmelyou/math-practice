@@ -893,11 +893,20 @@
       if (typeof deps.applyGuestConvertTip === "function") {
         deps.applyGuestConvertTip(document.getElementById("div-finished-panel-inner"));
       }
-      try {
-        await doSave();
-      } catch (e) {
-        console.warn("整除局末保存/选关失败", e);
-        void saveDivisibilityProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+      if (dom().divAgainBtn) dom().divAgainBtn.style.display = "none";
+      if (typeof deps.runSettlementSaveWithUi === "function" && typeof deps.makePanelSaveUi === "function") {
+        const setUi = deps.makePanelSaveUi(function () {
+          return dom().divAgainBtn;
+        }, "div-finish-save-status");
+        await deps.runSettlementSaveWithUi(setUi, doSave, null);
+      } else {
+        try {
+          await doSave();
+        } catch (e) {
+          console.warn("整除局末保存/选关失败", e);
+          void saveDivisibilityProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+        }
+        if (dom().divAgainBtn) dom().divAgainBtn.style.display = "";
       }
     }
     if (inGuestMode() && typeof deps.persistGuestUserCache === "function") {
@@ -917,16 +926,19 @@
     if (deps.getGameMode() !== "divisibility") return;
     if (typeof deps.clearRunDraft === "function") deps.clearRunDraft();
     const durationSec = Math.floor((Date.now() - (divStartTs || Date.now())) / 1000);
-    void deps.appendRun(
-      durationSec,
-      0,
-      divRunStartLevel,
-      divWrongCount,
-      "divisibility",
-      divAttempts.slice(),
-      false,
-      true
-    );
+    const doAbandonSave = async function () {
+      const ok = await deps.appendRun(
+        durationSec,
+        0,
+        divRunStartLevel,
+        divWrongCount,
+        "divisibility",
+        divAttempts.slice(),
+        false,
+        true
+      );
+      if (ok === false) throw new Error("divisibility_abandon_save_failed");
+    };
     deps.setIsPlaying(false);
     deps.setGameOver(true);
     stopDivTimer();
@@ -948,6 +960,7 @@
         durationSec: durationSec,
         mountEl: mount,
         hideEls: inner ? [inner] : [],
+        saveFn: doAbandonSave,
       });
     } else {
       if (dom().divFinishTitle) dom().divFinishTitle.textContent = t("game.over.abandonedTitle");
@@ -958,6 +971,16 @@
       if (dom().divFinishResult) dom().divFinishResult.textContent = t("expand.go.abandoned");
       if (typeof deps.applyGuestConvertTip === "function") {
         deps.applyGuestConvertTip(document.getElementById("div-finished-panel-inner"));
+      }
+      if (dom().divAgainBtn) dom().divAgainBtn.style.display = "none";
+      if (typeof deps.runSettlementSaveWithUi === "function" && typeof deps.makePanelSaveUi === "function") {
+        const setUi = deps.makePanelSaveUi(function () {
+          return dom().divAgainBtn;
+        }, "div-finish-save-status");
+        void deps.runSettlementSaveWithUi(setUi, doAbandonSave, null);
+      } else {
+        void doAbandonSave();
+        if (dom().divAgainBtn) dom().divAgainBtn.style.display = "";
       }
     }
     renderDivWrongReview();

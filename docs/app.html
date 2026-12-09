@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Number Sense Lab</title>
   <script src="config.js?v=43"></script>
-  <script src="shared/app-version.js?v=151"></script>
+  <script src="shared/app-version.js?v=152"></script>
   <style>
     :root {
       --bg: #e6f3ff;
@@ -5009,6 +5009,7 @@
             <p class="game-over-line"><span id="expand-go-wrong-label">本局错题：</span><strong id="expand-go-wrong">0</strong></p>
             <p class="game-over-line"><span id="expand-go-result-label">结算结果：</span><strong id="expand-go-result">-</strong></p>
           </div>
+          <p class="game-over-save-status" id="expand-finish-save-status" hidden></p>
           <div class="game-over-buttons">
             <button class="btn-primary" id="expand-play-again-btn">再玩一局</button>
           </div>
@@ -5358,6 +5359,7 @@
             <p class="game-over-line"><span id="ps-go-wrong-label">本局错题：</span><strong id="ps-go-wrong">0</strong></p>
             <p class="game-over-line"><span id="ps-go-result-label">结算结果：</span><strong id="ps-go-result">-</strong></p>
           </div>
+          <p class="game-over-save-status" id="ps-finish-save-status" hidden></p>
           <div class="game-over-buttons">
             <button class="btn-primary" id="ps-play-again-btn">再玩一局</button>
           </div>
@@ -5570,6 +5572,7 @@
               <p class="game-over-line"><span id="div-lbl-finish-level">本局等级：</span><strong id="div-finish-level">L1</strong></p>
               <p class="game-over-line"><span id="div-lbl-finish-result">结算结果：</span><strong id="div-finish-result">—</strong></p>
             </div>
+            <p class="game-over-save-status" id="div-finish-save-status" hidden></p>
             <div class="game-over-buttons">
               <button type="button" class="btn-primary" id="div-again-btn">再来一局</button>
             </div>
@@ -5706,6 +5709,7 @@
               <p class="game-over-line"><span id="fm-lbl-finish-level">本局等级：</span><strong id="fm-finish-level">L1</strong></p>
               <p class="game-over-line"><span id="fm-lbl-finish-result">结算结果：</span><strong id="fm-finish-result">—</strong></p>
             </div>
+            <p class="game-over-save-status" id="fm-finish-save-status" hidden></p>
             <div class="game-over-buttons">
               <button type="button" class="btn-primary" id="fm-again-btn">再来一局</button>
             </div>
@@ -5805,6 +5809,7 @@
             <p class="game-over-line"><span id="dec-go-wrong-label">本局错题：</span><strong id="dec-go-wrong">0</strong></p>
             <p class="game-over-line"><span id="dec-go-result-label">结算结果：</span><strong id="dec-go-result">-</strong></p>
           </div>
+          <p class="game-over-save-status" id="dec-finish-save-status" hidden></p>
           <div class="game-over-buttons">
             <button class="btn-primary" id="dec-play-again-btn">再玩一局</button>
           </div>
@@ -6006,11 +6011,11 @@
   <script src="shared/special-mode-run-outcome.js?v=52"></script>
   <script src="shared/monthly-report-fake.js?v=23"></script>
   <script src="achievements-client.js?v=9"></script>
-  <script src="perfect-square-page.js?v=61"></script>
+  <script src="perfect-square-page.js?v=62"></script>
   <script src="memory-training-page.js?v=3"></script>
-  <script src="divisibility-page.js?v=25"></script>
-  <script src="factors-multiples-page.js?v=12"></script>
-  <script src="decimal-page.js?v=26"></script>
+  <script src="divisibility-page.js?v=26"></script>
+  <script src="factors-multiples-page.js?v=13"></script>
+  <script src="decimal-page.js?v=27"></script>
   <script>
     // ====== 后台管理面板（Admin Panel）DOM ======
     // 管理面板插入到body最底部
@@ -6688,6 +6693,8 @@
         primeCompositeResetToIdle: primeCompositeResetToIdle,
         isDailyTaskPlay: isDailyTaskPlay,
         finishDailyTaskSettlement: finishDailyTaskSettlement,
+        runSettlementSaveWithUi: runSettlementSaveWithUi,
+        makePanelSaveUi: makePanelSaveUi,
         getGameMode: function () { return gameMode; },
         setGameMode: function (m) { gameMode = m; },
         getIsPlaying: function () { return isPlaying; },
@@ -6760,6 +6767,8 @@
         primeCompositeResetToIdle: primeCompositeResetToIdle,
         isDailyTaskPlay: isDailyTaskPlay,
         finishDailyTaskSettlement: finishDailyTaskSettlement,
+        runSettlementSaveWithUi: runSettlementSaveWithUi,
+        makePanelSaveUi: makePanelSaveUi,
         getGameMode: function () { return gameMode; },
         setGameMode: function (m) { gameMode = m; },
         getIsPlaying: function () { return isPlaying; },
@@ -6832,6 +6841,8 @@
         primeCompositeResetToIdle: primeCompositeResetToIdle,
         isDailyTaskPlay: isDailyTaskPlay,
         finishDailyTaskSettlement: finishDailyTaskSettlement,
+        runSettlementSaveWithUi: runSettlementSaveWithUi,
+        makePanelSaveUi: makePanelSaveUi,
         getGameMode: function () { return gameMode; },
         setGameMode: function (m) { gameMode = m; },
         getIsPlaying: function () { return isPlaying; },
@@ -6907,6 +6918,8 @@
         primeCompositeResetToIdle: primeCompositeResetToIdle,
         isDailyTaskPlay: isDailyTaskPlay,
         finishDailyTaskSettlement: finishDailyTaskSettlement,
+        runSettlementSaveWithUi: runSettlementSaveWithUi,
+        makePanelSaveUi: makePanelSaveUi,
         getGameMode: function () { return gameMode; },
         setGameMode: function (m) { gameMode = m; },
         getIsPlaying: function () { return isPlaying; },
@@ -7669,9 +7682,43 @@
     let lastDailyTaskAdvice = null;
     let dailyTaskRenderSeq = 0;
     let dailyTaskPlay = null;
+    /** 结算入库未完成：禁止顶栏回首页 / 清日任务会话 */
+    let settlementSaveGateActive = false;
+    /** 入库过程中若 dailyTaskPlay 被清掉，仍用此快照打 dailyTask 标记 */
+    let appendRunDailyTaskSnap = null;
 
     function isDailyTaskPlay() {
       return !!(dailyTaskPlay && dailyTaskPlay.action);
+    }
+
+    function snapshotDailyTaskPlay() {
+      if (!isDailyTaskPlay()) return null;
+      try {
+        return JSON.parse(JSON.stringify(dailyTaskPlay));
+      } catch (e) {
+        return {
+          taskId: dailyTaskPlay.taskId || "",
+          action: dailyTaskPlay.action || "",
+          levelIndex: dailyTaskPlay.levelIndex,
+          levelLabel: dailyTaskPlay.levelLabel || "",
+          scanKind: dailyTaskPlay.scanKind || "",
+          scanLevelLabel: dailyTaskPlay.scanLevelLabel || "",
+          successKind: dailyTaskPlay.successKind || "",
+          targetP: dailyTaskPlay.targetP,
+          targetAvgSec: dailyTaskPlay.targetAvgSec,
+          tileGoal: dailyTaskPlay.tileGoal || "",
+          tileLabel: dailyTaskPlay.tileLabel || "",
+        };
+      }
+    }
+
+    function isSettlementSavePending() {
+      return !!settlementSaveGateActive;
+    }
+
+    function setSettlementSaveGate(active) {
+      settlementSaveGateActive = !!active;
+      updateGlobalBackButtonState();
     }
 
     /**
@@ -7699,6 +7746,8 @@
     }
 
     function clearDailyTaskPlay() {
+      // 入库中勿拆会话，否则 append 丢 dailyTask 标记或 finish 跳过 saveFn
+      if (settlementSaveGateActive) return;
       teardownDailyTaskPlaySession();
     }
 
@@ -7740,21 +7789,27 @@
 
     function mergeDailyTaskRunMeta(meta) {
       const base = meta && typeof meta === "object" ? Object.assign({}, meta) : {};
-      if (!isDailyTaskPlay()) return Object.keys(base).length ? base : undefined;
+      const src =
+        appendRunDailyTaskSnap && appendRunDailyTaskSnap.action
+          ? appendRunDailyTaskSnap
+          : isDailyTaskPlay()
+            ? dailyTaskPlay
+            : null;
+      if (!src || !src.action) return Object.keys(base).length ? base : undefined;
       base.dailyTask = true;
-      if (dailyTaskPlay.taskId) base.dailyTaskId = dailyTaskPlay.taskId;
-      if (dailyTaskPlay.action) base.dailyTaskAction = dailyTaskPlay.action;
+      if (src.taskId) base.dailyTaskId = src.taskId;
+      if (src.action) base.dailyTaskAction = src.action;
       base.dailyTaskInfo = {
-        action: dailyTaskPlay.action || "",
-        successKind: dailyTaskPlay.successKind || "",
-        scanKind: dailyTaskPlay.scanKind || "",
-        scanLevelLabel: dailyTaskPlay.scanLevelLabel || "",
-        levelIndex: dailyTaskPlay.levelIndex,
-        levelLabel: dailyTaskPlay.levelLabel || "",
-        targetP: dailyTaskPlay.targetP,
-        targetAvgSec: dailyTaskPlay.targetAvgSec,
-        tileGoal: dailyTaskPlay.tileGoal || "",
-        tileLabel: dailyTaskPlay.tileLabel || "",
+        action: src.action || "",
+        successKind: src.successKind || "",
+        scanKind: src.scanKind || "",
+        scanLevelLabel: src.scanLevelLabel || "",
+        levelIndex: src.levelIndex,
+        levelLabel: src.levelLabel || "",
+        targetP: src.targetP,
+        targetAvgSec: src.targetAvgSec,
+        tileGoal: src.tileGoal || "",
+        tileLabel: src.tileLabel || "",
       };
       return base;
     }
@@ -7879,6 +7934,7 @@
       const retryBtn = document.getElementById("daily-task-settlement-retry");
       const backBtn = document.getElementById("daily-task-settlement-back");
       if (state === "saving") {
+        setSettlementSaveGate(true);
         if (retryBtn) retryBtn.style.display = "none";
         if (backBtn) backBtn.style.display = "none";
         if (status) {
@@ -7890,6 +7946,7 @@
         return;
       }
       if (state === "failed") {
+        setSettlementSaveGate(true);
         if (retryBtn) retryBtn.style.display = "none";
         if (backBtn) backBtn.style.display = "none";
         if (status) {
@@ -7900,6 +7957,7 @@
         }
         return;
       }
+      setSettlementSaveGate(false);
       if (status) {
         status.hidden = true;
         status.onclick = null;
@@ -7966,11 +8024,30 @@
 
     /**
      * 任务入口局末统一结算（B1）：先出本地结算，保存/跟局完成后再出确认按钮。
-     * opts: { abandoned, attempts, mountEl, hideEls, runStats, saveFn }
+     * opts: { abandoned, attempts, mountEl, hideEls, runStats, saveFn, durationSec }
      */
     async function finishDailyTaskSettlement(opts) {
       opts = opts || {};
-      if (!isDailyTaskPlay()) return { kind: "none" };
+      const dailySnap = snapshotDailyTaskPlay() || appendRunDailyTaskSnap;
+      // 会话已被清掉时仍必须跑 saveFn，避免回首页竞态丢局
+      if (!isDailyTaskPlay()) {
+        if (typeof opts.saveFn === "function") {
+          setSettlementSaveGate(true);
+          if (dailySnap) appendRunDailyTaskSnap = dailySnap;
+          try {
+            const saveOk = await opts.saveFn();
+            if (saveOk === false) throw new Error("daily_task_save_failed");
+          } catch (e) {
+            console.warn("每日任务结算：会话已清仍尝试入库失败", e);
+            return { kind: "none", error: true };
+          } finally {
+            appendRunDailyTaskSnap = null;
+            setSettlementSaveGate(false);
+          }
+        }
+        return { kind: "none" };
+      }
+      if (dailySnap) appendRunDailyTaskSnap = dailySnap;
       const panel = document.getElementById("daily-task-settlement");
       if (!dailyTaskSettlementParkParent) {
         dailyTaskSettlementParkParent = document.getElementById("daily-task-settlement-park");
@@ -7991,19 +8068,20 @@
         }
       }
       let levelFilter = null;
+      const playSrc = dailySnap || dailyTaskPlay;
       if (
-        dailyTaskPlay &&
-        dailyTaskPlay.levelIndex != null &&
-        (dailyTaskPlay.action === "training" ||
-          dailyTaskPlay.action === "decimal" ||
-          dailyTaskPlay.action === "perfectSquare" ||
-          dailyTaskPlay.action === "divisibility" ||
-          dailyTaskPlay.action === "factorsMultiples" ||
-          dailyTaskPlay.action === "expandBrackets")
+        playSrc &&
+        playSrc.levelIndex != null &&
+        (playSrc.action === "training" ||
+          playSrc.action === "decimal" ||
+          playSrc.action === "perfectSquare" ||
+          playSrc.action === "divisibility" ||
+          playSrc.action === "factorsMultiples" ||
+          playSrc.action === "expandBrackets")
       ) {
-        levelFilter = dailyTaskPlay.levelIndex;
+        levelFilter = playSrc.levelIndex;
       }
-      const action = dailyTaskPlay && dailyTaskPlay.action;
+      const action = playSrc && playSrc.action;
       const runStats =
         opts.runStats ||
         summarizeDailyTaskAttempts(opts.attempts || currentRunAttempts, levelFilter, {
@@ -8015,6 +8093,7 @@
 
       const needsWait = typeof opts.saveFn === "function" || !opts.abandoned;
       if (!needsWait) {
+        appendRunDailyTaskSnap = null;
         setDailyTaskSettlementActionsState("ready");
         return provisional;
       }
@@ -8030,6 +8109,7 @@
           follow = await syncDailyTaskFollowAfterRun();
         }
         paintDailyTaskSettlement(follow, !!opts.abandoned, runStats);
+        appendRunDailyTaskSnap = null;
         setDailyTaskSettlementActionsState("ready");
         return follow;
       } catch (e) {
@@ -8058,6 +8138,16 @@
 
     async function finishDailyTaskGameOver(abandoned, saveFn) {
       if (!isDailyTaskPlay()) {
+        if (typeof saveFn === "function") {
+          setSettlementSaveGate(true);
+          try {
+            await saveFn();
+          } catch (e) {
+            console.warn("训练日任务结算：会话已清仍尝试入库失败", e);
+          } finally {
+            setSettlementSaveGate(false);
+          }
+        }
         if (dom.playAgainBtn) dom.playAgainBtn.style.display = "";
         return;
       }
@@ -9152,9 +9242,20 @@
 
     function updateGlobalBackButtonState() {
       const globalBackBtn = document.getElementById("global-back-home-btn");
-      const inProgress = isRunInProgress();
-      if (globalBackBtn) globalBackBtn.textContent = inProgress ? t("game.btn.abandon") : t("home.btn.backHome");
-      syncAbandonCooldownButtonUi();
+      if (globalBackBtn) {
+        if (settlementSaveGateActive) {
+          globalBackBtn.disabled = true;
+          globalBackBtn.textContent = t("game.over.saving");
+          globalBackBtn.classList.remove("is-abandon-cooldown");
+          globalBackBtn.setAttribute("aria-disabled", "true");
+        } else {
+          globalBackBtn.disabled = false;
+          const inProgress = isRunInProgress();
+          globalBackBtn.textContent = inProgress ? t("game.btn.abandon") : t("home.btn.backHome");
+        }
+      }
+      if (!settlementSaveGateActive) syncAbandonCooldownButtonUi();
+      else clearAbandonCooldownUiTimer();
       syncProfileEditLockedDuringRun();
     }
 
@@ -10004,6 +10105,10 @@
     }
 
     function globalBackToHome() {
+      if (settlementSaveGateActive) {
+        showToast(t("game.over.saving"));
+        return;
+      }
       if (isMemoryTrainingPlayingNow()) {
         if (!confirmAbandonRun("memoryTraining")) return;
         JmlMemoryTrainingPage.abandonMemoryTrainingGame();
@@ -11333,14 +11438,15 @@
         if (dom.expandGoResult) {
           dom.expandGoResult.textContent = t("expand.result." + outcome.resultKey);
         }
-        if (dom.expandPlayAgainBtn) dom.expandPlayAgainBtn.style.display = "";
+        if (dom.expandPlayAgainBtn) dom.expandPlayAgainBtn.style.display = "none";
         applyGuestConvertTip(dom.expandGameOverPanel);
-        try {
-          await doSave();
-        } catch (e) {
-          console.warn("拆括号局末保存/选关失败", e);
-          void saveExpandBracketsProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
-        }
+        const setExpandSaveUi = makePanelSaveUi(
+          function () {
+            return dom.expandPlayAgainBtn;
+          },
+          "expand-finish-save-status"
+        );
+        await runSettlementSaveWithUi(setExpandSaveUi, doSave, null);
       }
       renderExpandLevelSelect();
       syncExpandLevelTexts();
@@ -14586,7 +14692,19 @@
       if (gameMode === "expandBrackets") {
         // 放弃：不写 runs 历史，但 comboOnly 上报 attempts 以维护连击榜
         const durationSec = Math.floor((Date.now() - (expandStartTs || Date.now())) / 1000);
-        void appendRun(durationSec, 0, expandRunStartLevel, expandWrongCount, "expandBrackets", expandAttempts.slice(), false, true);
+        const doExpandAbandonSave = async function () {
+          const ok = await appendRun(
+            durationSec,
+            0,
+            expandRunStartLevel,
+            expandWrongCount,
+            "expandBrackets",
+            expandAttempts.slice(),
+            false,
+            true
+          );
+          if (ok === false) throw new Error("expand_brackets_abandon_save_failed");
+        };
         isPlaying = false;
         gameOver = true;
         stopExpandTimer();
@@ -14612,7 +14730,7 @@
         if (dom.expandGoWrong) dom.expandGoWrong.textContent = String(expandWrongCount);
         if (dom.expandGoResultLabel) dom.expandGoResultLabel.textContent = t("expand.end.result");
         if (dom.expandGoResult) dom.expandGoResult.textContent = t("expand.go.abandoned");
-        if (dom.expandPlayAgainBtn) dom.expandPlayAgainBtn.style.display = "";
+        if (dom.expandPlayAgainBtn) dom.expandPlayAgainBtn.style.display = "none";
         syncExpandLevelTexts();
         updateGlobalBackButtonState();
         renderExpandBracketsRecentRuns();
@@ -14624,9 +14742,17 @@
             durationSec: durationSec,
             mountEl: card,
             hideEls: [dom.expandGameOverPanel].filter(Boolean),
+            saveFn: doExpandAbandonSave,
           });
         } else {
           applyGuestConvertTip(dom.expandGameOverPanel);
+          const setExpandSaveUi = makePanelSaveUi(
+            function () {
+              return dom.expandPlayAgainBtn;
+            },
+            "expand-finish-save-status"
+          );
+          void runSettlementSaveWithUi(setExpandSaveUi, doExpandAbandonSave, null);
         }
         return;
       }
@@ -19314,6 +19440,7 @@
       const playAgain = dom.playAgainBtn;
       const back = document.getElementById("daily-task-back-btn");
       if (state === "saving") {
+        setSettlementSaveGate(true);
         if (playAgain) playAgain.style.display = "none";
         if (back) back.style.display = "none";
         if (status) {
@@ -19325,6 +19452,7 @@
         return;
       }
       if (state === "failed") {
+        setSettlementSaveGate(true);
         if (playAgain) playAgain.style.display = "none";
         if (back) back.style.display = "none";
         if (status) {
@@ -19335,11 +19463,52 @@
         }
         return;
       }
+      setSettlementSaveGate(false);
       if (status) {
         status.hidden = true;
         status.onclick = null;
       }
       if (playAgain) playAgain.style.display = "";
+    }
+
+    /** 专项模式结算：再来一局 + 可选 save-status，并挂全局回首页门闩 */
+    function makePanelSaveUi(playAgainElOrGetter, statusElOrId) {
+      return function setUi(state, onRetry) {
+        const playAgain =
+          typeof playAgainElOrGetter === "function" ? playAgainElOrGetter() : playAgainElOrGetter;
+        const status =
+          typeof statusElOrId === "string"
+            ? document.getElementById(statusElOrId)
+            : statusElOrId || null;
+        if (state === "saving") {
+          setSettlementSaveGate(true);
+          if (playAgain) playAgain.style.display = "none";
+          if (status) {
+            status.hidden = false;
+            status.textContent = t("game.over.saving");
+            status.className = "game-over-save-status";
+            status.onclick = null;
+          }
+          return;
+        }
+        if (state === "failed") {
+          setSettlementSaveGate(true);
+          if (playAgain) playAgain.style.display = "none";
+          if (status) {
+            status.hidden = false;
+            status.textContent = t("game.over.saveFailedRetry");
+            status.className = "game-over-save-status is-action";
+            status.onclick = typeof onRetry === "function" ? onRetry : null;
+          }
+          return;
+        }
+        setSettlementSaveGate(false);
+        if (status) {
+          status.hidden = true;
+          status.onclick = null;
+        }
+        if (playAgain) playAgain.style.display = "";
+      };
     }
 
     function paintTrainingGameOverPanel(opts) {

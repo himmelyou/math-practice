@@ -1022,11 +1022,20 @@
       if (typeof deps.applyGuestConvertTip === "function") {
         deps.applyGuestConvertTip(document.getElementById("fm-finished-panel-inner"));
       }
-      try {
-        await doSave();
-      } catch (e) {
-        console.warn("因数倍数局末保存/选关失败", e);
-        void saveFactorsMultiplesProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+      if (dom().fmAgainBtn) dom().fmAgainBtn.style.display = "none";
+      if (typeof deps.runSettlementSaveWithUi === "function" && typeof deps.makePanelSaveUi === "function") {
+        const setUi = deps.makePanelSaveUi(function () {
+          return dom().fmAgainBtn;
+        }, "fm-finish-save-status");
+        await deps.runSettlementSaveWithUi(setUi, doSave, null);
+      } else {
+        try {
+          await doSave();
+        } catch (e) {
+          console.warn("因数倍数局末保存/选关失败", e);
+          void saveFactorsMultiplesProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+        }
+        if (dom().fmAgainBtn) dom().fmAgainBtn.style.display = "";
       }
     }
     if (inGuestMode() && typeof deps.persistGuestUserCache === "function") {
@@ -1045,16 +1054,19 @@
     if (deps.getGameMode() !== "factorsMultiples") return;
     if (typeof deps.clearRunDraft === "function") deps.clearRunDraft();
     const durationSec = Math.floor((Date.now() - (fmStartTs || Date.now())) / 1000);
-    void deps.appendRun(
-      durationSec,
-      0,
-      fmRunStartLevel,
-      fmWrongCount,
-      "factorsMultiples",
-      fmAttempts.slice(),
-      false,
-      true
-    );
+    const doAbandonSave = async function () {
+      const ok = await deps.appendRun(
+        durationSec,
+        0,
+        fmRunStartLevel,
+        fmWrongCount,
+        "factorsMultiples",
+        fmAttempts.slice(),
+        false,
+        true
+      );
+      if (ok === false) throw new Error("factors_multiples_abandon_save_failed");
+    };
     deps.setIsPlaying(false);
     deps.setGameOver(true);
     stopFmTimer();
@@ -1075,6 +1087,7 @@
         durationSec: durationSec,
         mountEl: mount,
         hideEls: inner ? [inner] : [],
+        saveFn: doAbandonSave,
       });
     } else {
       if (dom().fmFinishTitle) dom().fmFinishTitle.textContent = t("game.over.abandonedTitle");
@@ -1085,6 +1098,16 @@
       if (dom().fmFinishResult) dom().fmFinishResult.textContent = t("expand.go.abandoned");
       if (typeof deps.applyGuestConvertTip === "function") {
         deps.applyGuestConvertTip(document.getElementById("fm-finished-panel-inner"));
+      }
+      if (dom().fmAgainBtn) dom().fmAgainBtn.style.display = "none";
+      if (typeof deps.runSettlementSaveWithUi === "function" && typeof deps.makePanelSaveUi === "function") {
+        const setUi = deps.makePanelSaveUi(function () {
+          return dom().fmAgainBtn;
+        }, "fm-finish-save-status");
+        void deps.runSettlementSaveWithUi(setUi, doAbandonSave, null);
+      } else {
+        void doAbandonSave();
+        if (dom().fmAgainBtn) dom().fmAgainBtn.style.display = "";
       }
     }
     renderFmWrongReview();

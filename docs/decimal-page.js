@@ -808,15 +808,23 @@
       if (dom().decGoResult) {
         dom().decGoResult.textContent = t("expand.result." + outcome.resultKey);
       }
-      if (dom().decPlayAgainBtn) dom().decPlayAgainBtn.style.display = "";
+      if (dom().decPlayAgainBtn) dom().decPlayAgainBtn.style.display = "none";
       if (typeof deps.applyGuestConvertTip === "function") {
         deps.applyGuestConvertTip(dom().decGameOverPanel);
       }
-      try {
-        await doSave();
-      } catch (e) {
-        console.warn("小数局末保存/选关失败", e);
-        void saveDecimalProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+      if (typeof deps.runSettlementSaveWithUi === "function" && typeof deps.makePanelSaveUi === "function") {
+        const setUi = deps.makePanelSaveUi(function () {
+          return dom().decPlayAgainBtn;
+        }, "dec-finish-save-status");
+        await deps.runSettlementSaveWithUi(setUi, doSave, null);
+      } else {
+        try {
+          await doSave();
+        } catch (e) {
+          console.warn("小数局末保存/选关失败", e);
+          void saveDecimalProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+        }
+        if (dom().decPlayAgainBtn) dom().decPlayAgainBtn.style.display = "";
       }
     }
     if (deps.getCachedUser()) {
@@ -839,7 +847,19 @@
     if (deps.getGameMode() !== "decimal") return;
     if (typeof deps.clearRunDraft === "function") deps.clearRunDraft();
     const durationSec = Math.floor((Date.now() - (decStartTs || Date.now())) / 1000);
-    void deps.appendRun(durationSec, 0, decRunStartLevel, decWrongCount, "decimal", decAttempts.slice(), false, true);
+    const doAbandonSave = async function () {
+      const ok = await deps.appendRun(
+        durationSec,
+        0,
+        decRunStartLevel,
+        decWrongCount,
+        "decimal",
+        decAttempts.slice(),
+        false,
+        true
+      );
+      if (ok === false) throw new Error("decimal_abandon_save_failed");
+    };
     deps.setIsPlaying(false);
     deps.setGameOver(true);
     stopDecTimer();
@@ -865,6 +885,7 @@
         durationSec: durationSec,
         mountEl: mount,
         hideEls: dom().decGameOverPanel ? [dom().decGameOverPanel] : [],
+        saveFn: doAbandonSave,
       });
     } else {
       if (dom().decGameOverPanel) dom().decGameOverPanel.style.display = "";
@@ -877,9 +898,18 @@
       if (dom().decGoWrong) dom().decGoWrong.textContent = String(decWrongCount);
       if (dom().decGoResultLabel) dom().decGoResultLabel.textContent = t("expand.end.result");
       if (dom().decGoResult) dom().decGoResult.textContent = t("expand.go.abandoned");
-      if (dom().decPlayAgainBtn) dom().decPlayAgainBtn.style.display = "";
+      if (dom().decPlayAgainBtn) dom().decPlayAgainBtn.style.display = "none";
       if (typeof deps.applyGuestConvertTip === "function") {
         deps.applyGuestConvertTip(dom().decGameOverPanel);
+      }
+      if (typeof deps.runSettlementSaveWithUi === "function" && typeof deps.makePanelSaveUi === "function") {
+        const setUi = deps.makePanelSaveUi(function () {
+          return dom().decPlayAgainBtn;
+        }, "dec-finish-save-status");
+        void deps.runSettlementSaveWithUi(setUi, doAbandonSave, null);
+      } else {
+        void doAbandonSave();
+        if (dom().decPlayAgainBtn) dom().decPlayAgainBtn.style.display = "";
       }
     }
     deps.updateGlobalBackButtonState();

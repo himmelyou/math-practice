@@ -851,15 +851,23 @@
       if (dom().psGoResult) {
         dom().psGoResult.textContent = t("expand.result." + outcome.resultKey);
       }
-      if (dom().psPlayAgainBtn) dom().psPlayAgainBtn.style.display = "";
+      if (dom().psPlayAgainBtn) dom().psPlayAgainBtn.style.display = "none";
       if (typeof deps.applyGuestConvertTip === "function") {
         deps.applyGuestConvertTip(dom().psGameOverPanel);
       }
-      try {
-        await doSave();
-      } catch (e) {
-        console.warn("平方数局末保存/选关失败", e);
-        void savePerfectSquareProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+      if (typeof deps.runSettlementSaveWithUi === "function" && typeof deps.makePanelSaveUi === "function") {
+        const setUi = deps.makePanelSaveUi(function () {
+          return dom().psPlayAgainBtn;
+        }, "ps-finish-save-status");
+        await deps.runSettlementSaveWithUi(setUi, doSave, null);
+      } else {
+        try {
+          await doSave();
+        } catch (e) {
+          console.warn("平方数局末保存/选关失败", e);
+          void savePerfectSquareProgress(outcome.savedCurrent, outcome.savedUnlockedMax);
+        }
+        if (dom().psPlayAgainBtn) dom().psPlayAgainBtn.style.display = "";
       }
     }
     if (deps.getCachedUser()) {
@@ -882,7 +890,19 @@
     if (deps.getGameMode() !== "perfectSquare") return;
     if (typeof deps.clearRunDraft === "function") deps.clearRunDraft();
     const durationSec = Math.floor((Date.now() - (psStartTs || Date.now())) / 1000);
-    void deps.appendRun(durationSec, 0, psRunStartLevel, psWrongCount, "perfectSquare", psAttempts.slice(), false, true);
+    const doAbandonSave = async function () {
+      const ok = await deps.appendRun(
+        durationSec,
+        0,
+        psRunStartLevel,
+        psWrongCount,
+        "perfectSquare",
+        psAttempts.slice(),
+        false,
+        true
+      );
+      if (ok === false) throw new Error("perfect_square_abandon_save_failed");
+    };
     deps.setIsPlaying(false);
     deps.setGameOver(true);
     stopPsTimer();
@@ -907,6 +927,7 @@
         durationSec: durationSec,
         mountEl: mount,
         hideEls: dom().psGameOverPanel ? [dom().psGameOverPanel] : [],
+        saveFn: doAbandonSave,
       });
     } else {
       if (dom().psGameOverPanel) dom().psGameOverPanel.style.display = "";
@@ -919,9 +940,18 @@
       if (dom().psGoWrong) dom().psGoWrong.textContent = String(psWrongCount);
       if (dom().psGoResultLabel) dom().psGoResultLabel.textContent = t("expand.end.result");
       if (dom().psGoResult) dom().psGoResult.textContent = t("expand.go.abandoned");
-      if (dom().psPlayAgainBtn) dom().psPlayAgainBtn.style.display = "";
+      if (dom().psPlayAgainBtn) dom().psPlayAgainBtn.style.display = "none";
       if (typeof deps.applyGuestConvertTip === "function") {
         deps.applyGuestConvertTip(dom().psGameOverPanel);
+      }
+      if (typeof deps.runSettlementSaveWithUi === "function" && typeof deps.makePanelSaveUi === "function") {
+        const setUi = deps.makePanelSaveUi(function () {
+          return dom().psPlayAgainBtn;
+        }, "ps-finish-save-status");
+        void deps.runSettlementSaveWithUi(setUi, doAbandonSave, null);
+      } else {
+        void doAbandonSave();
+        if (dom().psPlayAgainBtn) dom().psPlayAgainBtn.style.display = "";
       }
     }
     deps.updateGlobalBackButtonState();
