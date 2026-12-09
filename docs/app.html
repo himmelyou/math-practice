@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Number Sense Lab</title>
   <script src="config.js?v=43"></script>
-  <script src="shared/app-version.js?v=152"></script>
+  <script src="shared/app-version.js?v=153"></script>
   <style>
     :root {
       --bg: #e6f3ff;
@@ -1950,11 +1950,12 @@
       text-align: center;
       padding: 8px 6px 4px;
     }
-    /* 题干内数字：中文走正文色，数字走蓝，两侧略留白 */
+    /* 题干内数字：中文走正文色，数字走蓝，两侧略留白；禁止「12」拆成上下两行 */
     .jml-stem-num {
       color: var(--jml-stem-num-color);
       font-variant-numeric: tabular-nums;
       padding-inline: 0.14em;
+      white-space: nowrap;
     }
     /* C 类：短句提示题干（整除 / 因数倍数选择与填空 / 错题练习选择题） */
     .question-text.jml-prompt-stem {
@@ -1964,7 +1965,9 @@
       line-height: 1.25;
       white-space: normal;
       text-overflow: clip;
-      overflow-wrap: anywhere;
+      /* 可在词界换行，勿 anywhere（窄栏会把两位数拆开） */
+      overflow-wrap: break-word;
+      word-break: normal;
     }
     /* 二选一选项：正式模式与错题练习共用字号变量 */
     .div-choice-btn {
@@ -1973,8 +1976,10 @@
       font-weight: 700;
       letter-spacing: 0;
       font-variant-numeric: tabular-nums;
-      white-space: normal;
+      white-space: nowrap;
       line-height: 1.2;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .question-text.rule-hint {
       width: 100%;
@@ -3771,8 +3776,8 @@
       white-space: normal;
       text-overflow: clip;
       overflow: hidden;
-      overflow-wrap: anywhere;
-      word-break: break-word;
+      overflow-wrap: break-word;
+      word-break: normal;
     }
     .wrong-result-ok-row {
       margin-top: 12px;
@@ -3861,9 +3866,17 @@
         --jml-kbd-gap: 5px;
         --jml-kbd-card-pad-y: 6px;
         --jml-kbd-card-pad-x: 8px;
-        /* 横屏竖向紧：字号跟 vh，避免 vw 顶满 clamp 上限 */
-        --jml-prompt-stem-size: clamp(0.9rem, 2.4vh, 1.12rem);
-        --jml-choice-btn-size: clamp(0.82rem, 2.1vh, 1.02rem);
+        /* 横屏竖向紧 + 中间 ~430px 栏：字号跟 vh，避免全屏 vw 撑大 */
+        --jml-stem-size: clamp(1rem, 2.6vh, 1.35rem);
+        --jml-prompt-stem-size: clamp(0.85rem, 2.2vh, 1.05rem);
+        --jml-choice-btn-size: clamp(0.78rem, 1.95vh, 0.98rem);
+      }
+
+      /* compact 若仍跟全屏 vw，会在 430px 栏里把字顶得过大 */
+      html.jml-play-compact {
+        --jml-stem-size: clamp(0.92rem, 2.2vh, 1.2rem);
+        --jml-prompt-stem-size: clamp(0.8rem, 2vh, 0.98rem);
+        --jml-choice-btn-size: clamp(0.74rem, 1.8vh, 0.92rem);
       }
 
       .game-section.wrong-practice-active {
