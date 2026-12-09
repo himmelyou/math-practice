@@ -2230,26 +2230,30 @@ function extractJsObjectLiteralAfterMarker(source, marker) {
   return null;
 }
 
-/** 与前端 docs/index.html 内 I18N_FALLBACK 同步；优先从该文件解析，避免维护两套键表。 */
+/** 与前端 docs/app.html 内 I18N_FALLBACK 同步；优先从该文件解析，避免维护两套键表。 */
 function readI18nFallbackFromClientHtml() {
   try {
-    const htmlPath = path.join(__dirname, "..", "docs", "index.html");
-    if (!fs.existsSync(htmlPath)) return null;
-    const html = fs.readFileSync(htmlPath, "utf8");
-    const objStr = extractJsObjectLiteralAfterMarker(html, "const I18N_FALLBACK = ");
-    if (!objStr) return null;
-    const parsed = Function('"use strict"; return (' + objStr + ");")();
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      !parsed.zhHant ||
-      !parsed.en ||
-      typeof parsed.zhHant !== "object" ||
-      typeof parsed.en !== "object"
-    ) {
-      return null;
+    const candidates = ["app.html", "index.html"];
+    for (let i = 0; i < candidates.length; i++) {
+      const htmlPath = path.join(__dirname, "..", "docs", candidates[i]);
+      if (!fs.existsSync(htmlPath)) continue;
+      const html = fs.readFileSync(htmlPath, "utf8");
+      const objStr = extractJsObjectLiteralAfterMarker(html, "const I18N_FALLBACK = ");
+      if (!objStr) continue;
+      const parsed = Function('"use strict"; return (' + objStr + ");")();
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        !parsed.zhHant ||
+        !parsed.en ||
+        typeof parsed.zhHant !== "object" ||
+        typeof parsed.en !== "object"
+      ) {
+        continue;
+      }
+      return parsed;
     }
-    return parsed;
+    return null;
   } catch (e) {
     return null;
   }
@@ -2492,7 +2496,7 @@ function defaultI18nPayload() {
   return mergeStatsI18nPack(base);
 }
 
-/** 仅存在于 docs/index.html I18N_FALLBACK，不进 i18n.json / 管理端。 */
+/** 仅存在于 docs/app.html I18N_FALLBACK，不进 i18n.json / 管理端。 */
 const BUILTIN_I18N_KEY_RE = /^home\.(mode\.|btn\.)/;
 
 function isBuiltinI18nKey(key) {

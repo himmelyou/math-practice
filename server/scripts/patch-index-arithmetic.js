@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 
 const root = path.join(__dirname, "..", "..");
-const htmlPath = path.join(root, "docs/index.html");
+const htmlPath = path.join(root, "docs/app.html");
 let html = fs.readFileSync(htmlPath, "utf8");
 
 if (!html.includes("arithmetic-questions.js")) {
@@ -15,7 +15,7 @@ if (!html.includes("arithmetic-questions.js")) {
 const start = html.indexOf("    // ===== 难度模块定义 =====");
 const end = html.indexOf("    // ========= 生存挑战模式：全局状态 =========");
 if (start < 0 || end < 0 || end <= start) {
-  throw new Error("index.html patch markers not found: start=" + start + " end=" + end);
+  throw new Error("app.html patch markers not found: start=" + start + " end=" + end);
 }
 
 const replacement =
@@ -35,4 +35,4 @@ html = html.replace(
 );
 
 fs.writeFileSync(htmlPath, html, "utf8");
-console.log("patched index.html");
+console.log("patched app.html");

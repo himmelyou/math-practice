@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 
 const root = path.join(__dirname, "..", "..");
-const html = fs.readFileSync(path.join(root, "docs/index.html"), "utf8");
+const html = fs.readFileSync(path.join(root, "docs/app.html"), "utf8");
 const marker = "    const DIFFICULTY_MODULE = {";
 const start = html.indexOf(marker);
 if (start < 0) throw new Error("marker not found");
@@ -16,7 +16,7 @@ if (closeIdx < 0) throw new Error("levels array close not found");
 const levelsArray = beforeSurvival.slice("levels: ".length, closeIdx + 1);
 
 const header = `/**
- * 四则运算 L1–L16 出题（与主站 docs/index.html 内联块同源，合并前请 diff）
+ * 四则运算 L1–L16 出题（与主站 docs/app.html 内联块同源，合并前请 diff）
  */
 (function (global) {
   function randomInt(min, max) {
