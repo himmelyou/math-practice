@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Number Sense Lab</title>
   <script src="config.js?v=43"></script>
-  <script src="shared/app-version.js?v=150"></script>
+  <script src="shared/app-version.js?v=151"></script>
   <style>
     :root {
       --bg: #e6f3ff;
@@ -6006,11 +6006,11 @@
   <script src="shared/special-mode-run-outcome.js?v=52"></script>
   <script src="shared/monthly-report-fake.js?v=23"></script>
   <script src="achievements-client.js?v=9"></script>
-  <script src="perfect-square-page.js?v=60"></script>
+  <script src="perfect-square-page.js?v=61"></script>
   <script src="memory-training-page.js?v=3"></script>
   <script src="divisibility-page.js?v=25"></script>
   <script src="factors-multiples-page.js?v=12"></script>
-  <script src="decimal-page.js?v=25"></script>
+  <script src="decimal-page.js?v=26"></script>
   <script>
     // ====== 后台管理面板（Admin Panel）DOM ======
     // 管理面板插入到body最底部
@@ -6953,6 +6953,13 @@
 
     function hideDecimalSection() {
       if (window.JmlDecimalPage) JmlDecimalPage.hideDecimalSection();
+      else {
+        const sec = document.getElementById("decimal-section");
+        if (sec) {
+          sec.style.display = "none";
+          sec.classList.remove("visible");
+        }
+      }
     }
 
     function isDecimalPlayingNow() {
@@ -7050,17 +7057,39 @@
     }
 
     function hidePerfectSquareSection() {
+      // 懒 init：未进过平方数时 deps 为空；模块 hide 须可空跑，且不能挡后续关整除/因倍
       if (window.JmlPerfectSquarePage) JmlPerfectSquarePage.hidePerfectSquareSection();
+      else {
+        const sec = document.getElementById("perfect-square-section");
+        if (sec) {
+          sec.style.display = "none";
+          sec.classList.remove("visible");
+        }
+      }
       hideDivisibilitySection();
       hideFactorsMultiplesSection();
     }
 
     function hideDivisibilitySection() {
       if (window.JmlDivisibilityPage) JmlDivisibilityPage.hideDivisibilitySection();
+      else {
+        const sec = document.getElementById("divisibility-section");
+        if (sec) {
+          sec.style.display = "none";
+          sec.classList.remove("visible");
+        }
+      }
     }
 
     function hideFactorsMultiplesSection() {
       if (window.JmlFactorsMultiplesPage) JmlFactorsMultiplesPage.hideFactorsMultiplesSection();
+      else {
+        const sec = document.getElementById("factors-multiples-section");
+        if (sec) {
+          sec.style.display = "none";
+          sec.classList.remove("visible");
+        }
+      }
     }
 
     function isPerfectSquarePlayingNow() {

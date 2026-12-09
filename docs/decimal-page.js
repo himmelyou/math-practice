@@ -75,6 +75,8 @@
   }
 
   function setDecSoftKeyboardVisible(visible) {
+    // 懒 init：脚本已加载但未 init 时 deps 仍为 null；hide 路径必须可空跑
+    if (!deps || !deps.dom) return;
     const body = document.getElementById("dec-play-body");
     if (global.JmlSoftKeyboard) {
       global.JmlSoftKeyboard.setCardVisible(dom().decSoftKbdCard, visible);
