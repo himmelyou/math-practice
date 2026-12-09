@@ -341,6 +341,7 @@
   }
 
   async function renderDecimalRecentRuns() {
+    if (!deps) return;
     const user = deps.getCurrentUser();
     if (!user) {
       renderDecRecentRunsTable([]);
@@ -832,6 +833,7 @@
   }
 
   function abandonDecimalGame() {
+    if (!deps) return;
     if (deps.getGameMode() !== "decimal") return;
     if (typeof deps.clearRunDraft === "function") deps.clearRunDraft();
     const durationSec = Math.floor((Date.now() - (decStartTs || Date.now())) / 1000);
@@ -943,6 +945,7 @@
   }
 
   function isDecimalPlayingNow() {
+    if (!deps) return false;
     return deps.getGameMode() === "decimal" && deps.getIsPlaying() && !deps.getGameOver();
   }
 
@@ -1129,11 +1132,13 @@
   }
 
   function init(injectedDeps) {
+    const first = !deps;
     deps = injectedDeps;
-    bindEvents();
+    if (first) bindEvents();
   }
 
   function getAbandonProgress() {
+    if (!deps) return { answered: 0, total: 0 };
     return {
       answered: Math.max(0, Math.floor(Number(decQuestionIndex) || 0)),
       total: Math.max(0, Math.floor(Number(decQuestionsTotal()) || 0)),

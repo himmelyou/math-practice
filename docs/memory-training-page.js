@@ -529,6 +529,7 @@
   }
 
   function renderMemoryTrainingRecentRuns() {
+    if (!deps) return;
     renderMtRecentRunsTable(getRunsForKind(mtKind));
   }
 
@@ -999,6 +1000,7 @@
   }
 
   function abandonMemoryTrainingGame() {
+    if (!deps) return;
     if (deps.getGameMode() !== MODE) return;
     clearDigitTimer();
     var durationSec = Math.floor((Date.now() - (mtStartTs || Date.now())) / 1000);
@@ -1107,10 +1109,12 @@
   }
 
   function isMemoryTrainingPlayingNow() {
+    if (!deps) return false;
     return deps.getGameMode() === MODE && deps.getIsPlaying() && !deps.getGameOver();
   }
 
   function getAbandonProgress() {
+    if (!deps) return { answered: 0, total: 0 };
     if (isDigitKind(mtKind)) {
       return {
         answered: Array.isArray(mtAttempts) ? mtAttempts.length : 0,
@@ -1172,9 +1176,12 @@
   }
 
   function init(injectedDeps) {
+    const first = !deps;
     deps = injectedDeps;
-    mtKind = loadSavedKind();
-    bindEvents();
+    if (first) {
+      mtKind = loadSavedKind();
+      bindEvents();
+    }
   }
 
   global.JmlMemoryTrainingPage = {

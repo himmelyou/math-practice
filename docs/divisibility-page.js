@@ -337,6 +337,7 @@
   }
 
   async function renderDivisibilityRecentRuns() {
+    if (!deps) return;
     const user = deps.getCurrentUser();
     if (!user) {
       renderDivRecentRunsTable([]);
@@ -912,6 +913,7 @@
   }
 
   function abandonDivisibilityGame() {
+    if (!deps) return;
     if (deps.getGameMode() !== "divisibility") return;
     if (typeof deps.clearRunDraft === "function") deps.clearRunDraft();
     const durationSec = Math.floor((Date.now() - (divStartTs || Date.now())) / 1000);
@@ -1026,6 +1028,7 @@
   }
 
   function isDivisibilityPlayingNow() {
+    if (!deps) return false;
     return deps.getGameMode() === "divisibility" && deps.getIsPlaying() && !deps.getGameOver();
   }
 
@@ -1146,11 +1149,13 @@
   }
 
   function init(injectedDeps) {
+    const first = !deps;
     deps = injectedDeps;
-    bindEvents();
+    if (first) bindEvents();
   }
 
   function getAbandonProgress() {
+    if (!deps) return { answered: 0, total: 0 };
     return {
       answered: Math.max(0, Math.floor(Number(divAnswered) || 0)),
       total: Math.max(0, Math.floor(Number(questionsPerRun(divRunStartLevel)) || 0)),

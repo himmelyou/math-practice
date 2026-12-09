@@ -392,6 +392,7 @@
   }
 
   async function renderPerfectSquareRecentRuns() {
+    if (!deps) return;
     const user = deps.getCurrentUser();
     if (!user) {
       renderPsRecentRunsTable([]);
@@ -875,6 +876,7 @@
   }
 
   function abandonPerfectSquareGame() {
+    if (!deps) return;
     if (deps.getGameMode() !== "perfectSquare") return;
     if (typeof deps.clearRunDraft === "function") deps.clearRunDraft();
     const durationSec = Math.floor((Date.now() - (psStartTs || Date.now())) / 1000);
@@ -985,6 +987,7 @@
   }
 
   function isPerfectSquarePlayingNow() {
+    if (!deps) return false;
     return deps.getGameMode() === "perfectSquare" && deps.getIsPlaying() && !deps.getGameOver();
   }
 
@@ -1174,11 +1177,13 @@
   }
 
   function init(injectedDeps) {
+    const first = !deps;
     deps = injectedDeps;
-    bindEvents();
+    if (first) bindEvents();
   }
 
   function getAbandonProgress() {
+    if (!deps) return { answered: 0, total: 0 };
     return {
       answered: Array.isArray(psAttempts) ? psAttempts.length : 0,
       total: Math.max(0, Math.floor(Number(psMasterTarget(psRunStartLevel)) || 0)),

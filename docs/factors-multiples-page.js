@@ -398,6 +398,7 @@
   }
 
   async function renderFactorsMultiplesRecentRuns() {
+    if (!deps) return;
     const user = deps.getCurrentUser();
     if (!user) {
       renderFmRecentRunsTable([]);
@@ -1040,6 +1041,7 @@
   }
 
   function abandonFactorsMultiplesGame() {
+    if (!deps) return;
     if (deps.getGameMode() !== "factorsMultiples") return;
     if (typeof deps.clearRunDraft === "function") deps.clearRunDraft();
     const durationSec = Math.floor((Date.now() - (fmStartTs || Date.now())) / 1000);
@@ -1156,6 +1158,7 @@
   }
 
   function isFactorsMultiplesPlayingNow() {
+    if (!deps) return false;
     return (
       deps.getGameMode() === "factorsMultiples" && deps.getIsPlaying() && !deps.getGameOver()
     );
@@ -1314,11 +1317,13 @@
   }
 
   function init(injectedDeps) {
+    const first = !deps;
     deps = injectedDeps;
-    bindEvents();
+    if (first) bindEvents();
   }
 
   function getAbandonProgress() {
+    if (!deps) return { answered: 0, total: 0 };
     return {
       answered: Math.max(0, Math.floor(Number(fmAnswered) || 0)),
       total: Math.max(0, Math.floor(Number(questionsPerRun(fmRunStartLevel)) || 0)),
