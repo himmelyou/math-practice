@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Number Sense Lab</title>
   <script src="config.js?v=43"></script>
-  <script src="shared/app-version.js?v=154"></script>
+  <script src="shared/app-version.js?v=155"></script>
   <style>
     :root {
       --bg: #e6f3ff;
@@ -6081,7 +6081,7 @@
             <tr>
               <td style="text-align:left;font-weight:500">${lvl.name}</td>
               <td>
-                <input type="number" min="10" max="100" step="1" required style="width:56px" name="accuracy${i}" value="${Math.round((s.upgradeAccuracy ?? DEFAULT_LEVEL_CONFIGS[i].upgradeAccuracy)*100)}"/>
+                <input type="number" min="10" max="100" step="1" required style="width:56px" name="accuracy${i}" value="${Math.round((s.upgradeAccuracy != null ? s.upgradeAccuracy : DEFAULT_LEVEL_CONFIGS[i].upgradeAccuracy)*100)}"/>
               </td>
             </tr>
           `;
@@ -14090,7 +14090,7 @@
     function saveGuestSurvivalRun(survivalTimeSec, score, maxLevel, wrongCount, runCleared) {
       const data = getGuestSurvivalData();
       data.guestPlayCount = (data.guestPlayCount || 0) + 1;
-      const entry = { survivalTimeSec, score, maxLevel, wrongCount: wrongCount ?? 0, ts: Date.now() };
+      const entry = { survivalTimeSec, score, maxLevel, wrongCount: wrongCount != null ? wrongCount : 0, ts: Date.now() };
       if (runCleared === true) entry.cleared = true;
       data.recentSurvivalRuns.unshift(entry);
       if (data.recentSurvivalRuns.length > 10) {
@@ -14114,7 +14114,7 @@
         survivalTimeSec,
         score,
         maxLevel,
-        wrongCount: wrongCount ?? 0,
+        wrongCount: wrongCount != null ? wrongCount : 0,
         ts: Date.now()
       });
       if (data.recentLevelRuns.length > 10) {
@@ -14305,7 +14305,7 @@
     }
 
     function appendRun(survivalTimeSec, score, maxLevel, wrongCount, mode, attempts, runCleared, comboOnly, opts) {
-      wrongCount = wrongCount ?? 0;
+      wrongCount = wrongCount != null ? wrongCount : 0;
       mode = normalizeAppendRunMode(mode);
       const runEntry = { survivalTimeSec, score, maxLevel, wrongCount, ts: Date.now(), mode };
       if (runCleared === true) runEntry.cleared = true;
@@ -14377,7 +14377,8 @@
     }
 
     function clampWrongAnswerLevelIndex(mode, levelIndex) {
-      const max = WRONG_ANSWER_LEVEL_MAX[normalizeWrongAnswerMode(mode)] ?? 15;
+      const wrongMax = WRONG_ANSWER_LEVEL_MAX[normalizeWrongAnswerMode(mode)];
+      const max = wrongMax != null ? wrongMax : 15;
       const lv = typeof levelIndex === "number" && Number.isFinite(levelIndex) ? Math.floor(levelIndex) : 0;
       return Math.max(0, Math.min(max, lv));
     }
@@ -18846,10 +18847,10 @@
             const isPrimeMode = String(w.mode || "") === "primeComposite";
             const studentShown = isPrimeMode
               ? primeKindLabel(w.studentAnswer)
-              : String(w.studentAnswer ?? "");
+              : String(w.studentAnswer != null ? w.studentAnswer : "");
             const correctShown = isPrimeMode
               ? primeKindLabel(w.answer != null ? w.answer : w.correctValue)
-              : String(w.answer ?? "");
+              : String(w.answer != null ? w.answer : "");
             return (
               '<div class="wrongbook-item">' +
               '<div class="q">' +
