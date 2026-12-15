@@ -8,8 +8,19 @@
  * - trainingFluentCohortBuiltAt: 算出流畅数时所用四则常模 builtAt（常模更新后概览可据此重算）
  * - levelClearEstimateSec: 热图预估全通秒数（L1–L16 avgSec×10×1.1；缺格为无字段）
  * - survivalBestLevel: 生存模式最高 maxLevel（0-based）
+ * - level*BestPlayed: 特殊模式真实玩过最高档（0-based；概览进度用，≠ unlockedMax）
+ * - specialBestPlayedIndexed: 已从 runs 回填过特殊玩过档（全员表可零读 runs）
  */
 const { getJmlStatsHeatmap } = require("./load-jml-stats-heatmap");
+
+/** mode(lower) → 账号字段 */
+const SPECIAL_BEST_PLAYED_FIELDS = {
+  perfectsquare: "levelPerfectSquareBestPlayed",
+  decimal: "levelDecimalBestPlayed",
+  expandbrackets: "levelExpandBracketsBestPlayed",
+  divisibility: "levelDivisibilityBestPlayed",
+  factorsmultiples: "levelFactorsMultiplesBestPlayed",
+};
 
 const ACTIVE_KEYS_KEEP_DAYS = 60;
 const TRAINING_LEVEL_COUNT = 16;
@@ -247,6 +258,103 @@ function bumpSurvivalBestLevel(u, maxLevel) {
     return true;
   }
   return false;
+}
+
+function specialBestPlayedFieldForMode(mode) {
+  const key = String(mode || "").toLowerCase();
+  return SPECIAL_BEST_PLAYED_FIELDS[key] || null;
+}
+
+/** 单局玩过档：maxLevel / levelIndex / trainingMeta.pickedLevel；comboOnly 不计 */
+function playedLevelFromRun(r) {
+  if (!r || r.comboOnly === true) return -1;
+  let best = -1;
+  const ml = Number(r.maxLevel);
+  if (Number.isFinite(ml) && Math.floor(ml) > best) best = Math.floor(ml);
+  const li = Number(r.levelIndex);
+  if (Number.isFinite(li) && Math.floor(li) > best) best = Math.floor(li);
+  const tm = r.trainingMeta && typeof r.trainingMeta === "object" ? r.trainingMeta : null;
+  if (tm) {
+    const p = Number(tm.pickedLevel);
+    if (Number.isFinite(p) && Math.floor(p) > best) best = Math.floor(p);
+  }
+  return best;
+}
+
+function readSpecialBestPlayed(u, mode) {
+  const field = specialBestPlayedFieldForMode(mode);
+  if (!field || !u) return -1;
+  const v = u[field];
+  if (typeof v !== "number" || !Number.isFinite(v)) return -1;
+  return Math.max(-1, Math.floor(v));
+}
+
+function setSpecialBestPlayed(u, mode, levelIndex) {
+  const field = specialBestPlayedFieldForMode(mode);
+  if (!field || !u) return false;
+  if (levelIndex == null || levelIndex === false) {
+    if (u[field] != null) {
+      delete u[field];
+      return true;
+    }
+    return false;
+  }
+  const lv = Math.floor(Number(levelIndex));
+  if (!Number.isFinite(lv) || lv < 0) {
+    if (u[field] != null) {
+      delete u[field];
+      return true;
+    }
+    return false;
+  }
+  if (u[field] !== lv) {
+    u[field] = lv;
+    return true;
+  }
+  return false;
+}
+
+function bumpSpecialBestPlayed(u, mode, levelIndex) {
+  const field = specialBestPlayedFieldForMode(mode);
+  if (!field || !u) return false;
+  const lv = Math.floor(Number(levelIndex));
+  if (!Number.isFinite(lv) || lv < 0) return false;
+  const prev = readSpecialBestPlayed(u, mode);
+  if (lv > prev) {
+    u[field] = lv;
+    return true;
+  }
+  return false;
+}
+
+function maxSpecialBestPlayedFromRuns(runs, mode) {
+  const want = String(mode || "").toLowerCase();
+  let best = -1;
+  (runs || []).forEach((r) => {
+    if (!r || String(r.mode || "").toLowerCase() !== want) return;
+    const lv = playedLevelFromRun(r);
+    if (lv > best) best = lv;
+  });
+  return best;
+}
+
+function hasSpecialBestPlayedIndex(u) {
+  return !!(u && u.specialBestPlayedIndexed === true);
+}
+
+/** 全量从 runs 回填五种特殊玩过档 */
+function recomputeSpecialBestPlayedFromRuns(u, runs) {
+  if (!u) return false;
+  let changed = false;
+  Object.keys(SPECIAL_BEST_PLAYED_FIELDS).forEach((mode) => {
+    const best = maxSpecialBestPlayedFromRuns(runs, mode);
+    if (setSpecialBestPlayed(u, mode, best < 0 ? null : best)) changed = true;
+  });
+  if (u.specialBestPlayedIndexed !== true) {
+    u.specialBestPlayedIndexed = true;
+    changed = true;
+  }
+  return changed;
 }
 
 function recomputeSurvivalBestFromRuns(u, runs) {
@@ -497,6 +605,14 @@ function bumpOverviewIndexesAfterRun(u, runEntry, allRuns, opts) {
   }
   if (!comboOnly) {
     const mode = String(runEntry.mode || "").toLowerCase();
+    if (specialBestPlayedFieldForMode(mode)) {
+      const lv = playedLevelFromRun(runEntry);
+      if (lv >= 0 && bumpSpecialBestPlayed(u, mode, lv)) changed = true;
+      // 缺全量戳时：有 allRuns 则一次回填，避免概览仍按解锁档展示
+      if (!hasSpecialBestPlayedIndex(u) && Array.isArray(allRuns)) {
+        if (recomputeSpecialBestPlayedFromRuns(u, allRuns)) changed = true;
+      }
+    }
     const arith =
       mode === "training" || mode === "survival" || mode === "level" || mode === "";
     if (arith) {
@@ -517,6 +633,7 @@ function recomputeOverviewIndexesFromRuns(u, runs, opts) {
   recomputeActiveDaysFromRuns(u, runs, opts.nowMs);
   recomputePracticeSecFromRuns(u, runs, opts.nowMs);
   recomputeSurvivalBestFromRuns(u, runs);
+  recomputeSpecialBestPlayedFromRuns(u, runs);
   const got = computeTrainingFluentCount(runs || [], opts);
   if (got.ok) {
     setTrainingFluentCount(u, got.fluentCount, opts.cohortBuiltAt);
@@ -542,6 +659,14 @@ module.exports = {
   PRACTICE_DURATION_RUN_CAP_SEC,
   bumpSurvivalBestLevel,
   recomputeSurvivalBestFromRuns,
+  playedLevelFromRun,
+  readSpecialBestPlayed,
+  setSpecialBestPlayed,
+  bumpSpecialBestPlayed,
+  maxSpecialBestPlayedFromRuns,
+  hasSpecialBestPlayedIndex,
+  recomputeSpecialBestPlayedFromRuns,
+  SPECIAL_BEST_PLAYED_FIELDS,
   computeTrainingFluentCount,
   setTrainingFluentCount,
   setLevelClearEstimateSec,

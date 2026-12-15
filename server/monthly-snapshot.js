@@ -401,8 +401,8 @@ function unlockEstimateFromRuns(runs, mode) {
 }
 
 /**
- * 阶梯模式：UnlockedMax → Ln/Dn/Yn 或通关。
- * preferUserUnlock：局后写入用用户文档；重建历史月用 runs 估计（避免污染）。
+ * 阶梯模式：真实玩过最高档 → Ln/Dn/Yn；通关看 unlockedMax > 顶档。
+ * preferUserUnlock：局后可用账号 bestPlayed；重建历史月只用 runs。
  */
 function buildLadderProgress(opts) {
   const runs = opts.runs;
@@ -410,26 +410,39 @@ function buildLadderProgress(opts) {
   const maxLevelIndex = opts.maxLevelIndex;
   const prefix = opts.prefix;
   const userUnlocked = Math.max(0, Math.floor(Number(opts.userUnlocked) || 0));
-  const fromRuns = unlockEstimateFromRuns(runs, mode);
-  const unlocked = opts.preferUserUnlock ? Math.max(userUnlocked, fromRuns) : fromRuns;
+  const fromRunsBest = maxLevelFromRuns(runs, mode);
+  let userBest = Math.floor(Number(opts.userBestPlayed));
+  if (!Number.isFinite(userBest)) userBest = -1;
+  const played = opts.preferUserUnlock
+    ? Math.max(userBest, fromRunsBest)
+    : fromRunsBest;
+  // 通关水位仍可参考账号解锁（仅判断 cleared）
+  const unlockWater = opts.preferUserUnlock
+    ? Math.max(userUnlocked, fromRunsBest < 0 ? 0 : fromRunsBest)
+    : fromRunsBest < 0
+      ? 0
+      : fromRunsBest;
 
-  if (!hasModeRun(runs, mode) && unlocked <= 0) return emptyMark();
-  if (unlocked > maxLevelIndex) {
+  if (unlockWater > maxLevelIndex) {
     return {
       stage: "cleared",
       label: "通关",
       levelIndex: null,
       timeSec: null,
-      unlockedMax: unlocked,
+      unlockedMax: unlockWater,
+      bestPlayed: played < 0 ? null : played,
     };
   }
-  const u = Math.min(maxLevelIndex, Math.max(0, unlocked));
+  if (played < 0 && !hasModeRun(runs, mode)) return emptyMark();
+  if (played < 0) return emptyMark();
+  const u = Math.min(maxLevelIndex, Math.max(0, played));
   return {
     stage: "climbing",
     label: prefix + (u + 1),
     levelIndex: u,
     timeSec: null,
-    unlockedMax: unlocked,
+    unlockedMax: unlockWater,
+    bestPlayed: u,
   };
 }
 
@@ -466,7 +479,7 @@ function bestDivPerfectFromRuns(runs) {
   return best;
 }
 
-function buildDivisibilityProgress(runs, userUnlocked, preferUserUnlock) {
+function buildDivisibilityProgress(runs, userUnlocked, preferUserUnlock, userBestPlayed) {
   const perfect = bestDivPerfectFromRuns(runs);
   if (perfect && perfect.survivalTimeSec > 0) {
     return {
@@ -475,6 +488,7 @@ function buildDivisibilityProgress(runs, userUnlocked, preferUserUnlock) {
       levelIndex: null,
       timeSec: Math.floor(perfect.survivalTimeSec),
       unlockedMax: Math.max(DIV_MAX_LEVEL + 1, unlockEstimateFromRuns(runs, "divisibility")),
+      bestPlayed: maxLevelFromRuns(runs, "divisibility"),
     };
   }
   return buildLadderProgress({
@@ -483,6 +497,7 @@ function buildDivisibilityProgress(runs, userUnlocked, preferUserUnlock) {
     maxLevelIndex: DIV_MAX_LEVEL,
     prefix: "Z",
     userUnlocked: userUnlocked,
+    userBestPlayed: userBestPlayed,
     preferUserUnlock: preferUserUnlock,
   });
 }
@@ -540,6 +555,7 @@ function buildProgressSnapshot(opts) {
       maxLevelIndex: PS_MAX_LEVEL,
       prefix: "L",
       userUnlocked: unlockFromUser(user, "levelPerfectSquareUnlockedMax", "levelPerfectSquareCurrentLevel"),
+      userBestPlayed: user.levelPerfectSquareBestPlayed,
       preferUserUnlock: preferUserUnlock,
     }),
     decimal: buildLadderProgress({
@@ -548,12 +564,14 @@ function buildProgressSnapshot(opts) {
       maxLevelIndex: DECIMAL_MAX_LEVEL,
       prefix: "D",
       userUnlocked: unlockFromUser(user, "levelDecimalUnlockedMax", "levelDecimalCurrentLevel"),
+      userBestPlayed: user.levelDecimalBestPlayed,
       preferUserUnlock: preferUserUnlock,
     }),
     divisibility: buildDivisibilityProgress(
       runs,
       unlockFromUser(user, "levelDivisibilityUnlockedMax", "levelDivisibilityCurrentLevel"),
-      preferUserUnlock
+      preferUserUnlock,
+      user.levelDivisibilityBestPlayed
     ),
     factorsMultiples: buildLadderProgress({
       runs: runs,
@@ -565,6 +583,7 @@ function buildProgressSnapshot(opts) {
         "levelFactorsMultiplesUnlockedMax",
         "levelFactorsMultiplesCurrentLevel"
       ),
+      userBestPlayed: user.levelFactorsMultiplesBestPlayed,
       preferUserUnlock: preferUserUnlock,
     }),
     expandBrackets: buildLadderProgress({
@@ -577,6 +596,7 @@ function buildProgressSnapshot(opts) {
         "levelExpandBracketsUnlockedMax",
         "levelExpandBracketsCurrentLevel"
       ),
+      userBestPlayed: user.levelExpandBracketsBestPlayed,
       preferUserUnlock: preferUserUnlock,
     }),
   };

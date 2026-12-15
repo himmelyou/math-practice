@@ -232,22 +232,29 @@ function formatSurvivalProgress(u, runs, rankingEntry) {
   };
 }
 
-function formatSpecialModeProgress(unlockedMax, maxLevelIndex, prefix, runs, mode) {
-  const hasRuns = hasRunMode(runs, mode);
-  const u = Math.max(0, Math.floor(Number(unlockedMax) || 0));
-  // 无 runs 时：只要解锁档 >0 或通关（u>max）就展示；不依赖 hasRunMode
-  if (!hasRuns && u <= 0) return { text: null, cleared: false, sortKey: null };
+/**
+ * 特殊模式概览进度：真实玩过最高档（bestPlayed）；通关仍看 unlockedMax > 顶档。
+ * @param {number} bestPlayed 0-based；小于 0 表示未玩过
+ * @param {number} unlockedMax 可玩/通关水位（仅用于「通关」）
+ */
+function formatSpecialModeProgress(bestPlayed, maxLevelIndex, prefix, unlockedMax) {
   const max = Math.max(0, Math.floor(Number(maxLevelIndex) || 0));
-  if (u > max) return { text: "通关", cleared: true, sortKey: max + 1 };
-  return { text: prefix + (u + 1), cleared: false, sortKey: u };
+  const unlock = Math.max(0, Math.floor(Number(unlockedMax) || 0));
+  if (unlock > max) return { text: "通关", cleared: true, sortKey: max + 1 };
+  const played = Math.floor(Number(bestPlayed));
+  if (!Number.isFinite(played) || played < 0) {
+    return { text: null, cleared: false, sortKey: null };
+  }
+  const lv = Math.min(max, Math.max(0, played));
+  return { text: prefix + (lv + 1), cleared: false, sortKey: lv };
 }
 
 /**
- * 整除概览：未通关 → Zn；有错通关 →「通关」；无错通关 → 最佳用时
+ * 整除概览：未通关 → 玩过最高 Zn；有错通关 →「通关」；无错通关 → 最佳用时
  * perfectEntry 来自 divisibility-perfect-ranking（Z5 零错）
  */
-function formatDivisibilityProgress(unlockedMax, runs, perfectEntry) {
-  const u = Math.max(0, Math.floor(Number(unlockedMax) || 0));
+function formatDivisibilityProgress(bestPlayed, unlockedMax, perfectEntry) {
+  const unlock = Math.max(0, Math.floor(Number(unlockedMax) || 0));
   const perfectSec = perfectEntry ? Number(perfectEntry.survivalTimeSec) || 0 : 0;
   if (perfectSec > 0) {
     return {
@@ -259,11 +266,7 @@ function formatDivisibilityProgress(unlockedMax, runs, perfectEntry) {
       sortKey: 1e6 - perfectSec,
     };
   }
-  // 无 runs 时仍可用解锁档；u<=0 且无榜则空
-  if (u <= 0 && !hasRunMode(runs, "divisibility")) {
-    return { text: null, cleared: false, perfect: false, perfectSec: null, sortKey: null };
-  }
-  if (u > DIV_MAX_LEVEL) {
+  if (unlock > DIV_MAX_LEVEL) {
     return {
       text: "通关",
       cleared: true,
@@ -272,7 +275,11 @@ function formatDivisibilityProgress(unlockedMax, runs, perfectEntry) {
       sortKey: DIV_MAX_LEVEL + 1,
     };
   }
-  const level = Math.min(DIV_MAX_LEVEL, u);
+  const played = Math.floor(Number(bestPlayed));
+  if (!Number.isFinite(played) || played < 0) {
+    return { text: null, cleared: false, perfect: false, perfectSec: null, sortKey: null };
+  }
+  const level = Math.min(DIV_MAX_LEVEL, Math.max(0, played));
   return {
     text: "Z" + (level + 1),
     cleared: false,
@@ -522,6 +529,7 @@ function buildStudentOverviewRows(options) {
     let practiceSec30 = null;
     if (hasScopedRuns) {
       overviewUserIndex.recomputePracticeSecFromRuns(u, runs, nowMs);
+      overviewUserIndex.recomputeSpecialBestPlayedFromRuns(u, runs);
       practiceSec30 = overviewUserIndex.countPracticeSecLast30FromUser(u, nowMs);
       usersIndexDirty = true;
     } else if (overviewUserIndex.hasPracticeSecIndex(u)) {
@@ -647,12 +655,17 @@ function buildStudentOverviewRows(options) {
         : typeof u.levelFactorsMultiplesCurrentLevel === "number"
           ? u.levelFactorsMultiplesCurrentLevel
           : 0;
+    const psPlayed = overviewUserIndex.readSpecialBestPlayed(u, "perfectSquare");
+    const decPlayed = overviewUserIndex.readSpecialBestPlayed(u, "decimal");
+    const expPlayed = overviewUserIndex.readSpecialBestPlayed(u, "expandBrackets");
+    const divPlayed = overviewUserIndex.readSpecialBestPlayed(u, "divisibility");
+    const fmPlayed = overviewUserIndex.readSpecialBestPlayed(u, "factorsMultiples");
     const primeEntry = primeMap[username];
-    const psP = formatSpecialModeProgress(psUnlocked, PS_MAX_LEVEL, "L", runs, "perfectSquare");
-    const decP = formatSpecialModeProgress(decUnlocked, DECIMAL_MAX_LEVEL, "D", runs, "decimal");
-    const expP = formatSpecialModeProgress(expUnlocked, EXPAND_MAX_LEVEL, "L", runs, "expandBrackets");
-    const divP = formatDivisibilityProgress(divUnlocked, runs, divPerfectMap[username]);
-    const fmP = formatSpecialModeProgress(fmUnlocked, FM_MAX_LEVEL, "Y", runs, "factorsMultiples");
+    const psP = formatSpecialModeProgress(psPlayed, PS_MAX_LEVEL, "L", psUnlocked);
+    const decP = formatSpecialModeProgress(decPlayed, DECIMAL_MAX_LEVEL, "D", decUnlocked);
+    const expP = formatSpecialModeProgress(expPlayed, EXPAND_MAX_LEVEL, "L", expUnlocked);
+    const divP = formatDivisibilityProgress(divPlayed, divUnlocked, divPerfectMap[username]);
+    const fmP = formatSpecialModeProgress(fmPlayed, FM_MAX_LEVEL, "Y", fmUnlocked);
     const memInstant = bestMemorySpan(u, runs, "instant");
     const memWorking = bestMemorySpan(u, runs, "working");
 

@@ -5305,7 +5305,7 @@ app.get("/api/admin/student-overview", (req, res) => {
     });
   }
 
-  // 全员：默认零读 runs；常模相对索引过期、或缺练习时长索引的人要读 runs。单人深链：始终读 runs。
+  // 全员：默认零读 runs；常模相对索引过期、或缺练习时长/特殊玩过档索引的人要读 runs。单人深链：始终读 runs。
   const scopedRuns = {};
   const needRunsUsers = [];
   users.forEach((u) => {
@@ -5313,7 +5313,8 @@ app.get("/api/admin/student-overview", (req, res) => {
     if (
       singleUser ||
       overviewUserIndex.isTrainingFluentCohortStale(u, cohortBuiltAt) ||
-      !overviewUserIndex.hasPracticeSecIndex(u)
+      !overviewUserIndex.hasPracticeSecIndex(u) ||
+      !overviewUserIndex.hasSpecialBestPlayedIndex(u)
     ) {
       needRunsUsers.push(u);
     }
