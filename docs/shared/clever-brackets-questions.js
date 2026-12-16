@@ -143,13 +143,14 @@
       var ans;
       if (slot === "a-b") {
         S = pick(ROUND_S);
-        b = randomInt(1, Math.min(400, 999 - S));
+        b = randomInt(2, Math.min(400, 999 - S));
         a = S + b;
         if (a > 999) return null;
-        c = randomInt(1, Math.min(200, 999 - S));
+        // c<b：便于 A8 题面 a−(b−c)
+        c = randomInt(1, Math.min(b - 1, 200, 999 - S));
         ans = S + c;
         if (ans > 999) return null;
-        if (isRoundS(a + c) || (b > c && isRoundS(b - c))) return null;
+        if (isRoundS(a + c) || isRoundS(b - c)) return null;
       } else if (slot === "a+c") {
         S = pick(ROUND_S.filter(function (x) {
           return x <= 999;
@@ -157,10 +158,12 @@
         a = randomInt(1, S - 1);
         c = S - a;
         if (c < 1) return null;
-        b = randomInt(1, Math.min(a, S));
+        var bHi = Math.min(a, S);
+        if (bHi <= c) return null;
+        b = randomInt(c + 1, bHi);
         ans = S - b;
         if (ans < 0) return null;
-        if (isRoundS(a - b) || (b > c && isRoundS(b - c))) return null;
+        if (isRoundS(a - b) || isRoundS(b - c)) return null;
       } else {
         S = pick(ROUND_S);
         c = randomInt(1, Math.min(200, 900));
@@ -198,7 +201,8 @@
         S = pick(ROUND_S);
         a = randomInt(1, S - 1);
         b = S - a;
-        c = randomInt(1, S);
+        // c≤b：便于 A6 题面 a+(b−c)；A3 本身亦合法
+        c = randomInt(1, Math.min(S, b));
         ans = S - c;
         if (isRoundS(a - c) && a >= c) return null;
         if (b >= c && isRoundS(b - c)) return null;
@@ -207,7 +211,9 @@
         c = randomInt(1, Math.min(400, 999 - S));
         a = S + c;
         if (a > 999) return null;
-        b = randomInt(1, Math.min(400, 999 - S));
+        var bMax = Math.min(400, 999 - S);
+        if (bMax < c) return null;
+        b = randomInt(c, bMax);
         ans = S + b;
         if (ans > 999) return null;
         if (isRoundS(a + b) || (b >= c && isRoundS(b - c))) return null;
@@ -292,15 +298,29 @@
     });
   }
 
-  /** A5–A8：复用底型全槽（可去括号后再凑整）；不仅锁「括号内先算」 */
+  /**
+   * A5–A8：先均匀抽槽，再槽内重试造数（避免「先造再过滤」导致 b−c 槽独大）。
+   * 可去括号后再凑整；不仅锁「括号内先算」。
+   */
   function genA5() {
-    return fromA(genA4, "A5", function (a, b, c) {
-      return a + " + (" + b + " + " + c + ") = ?";
+    var slot = pick(["a+b", "a+c", "b+c"]);
+    return tryN(120, function () {
+      var q = genA4(slot);
+      if (!q || !q.nums) return null;
+      var a = q.nums[0];
+      var b = q.nums[1];
+      var c = q.nums[2];
+      return pack("A5", a + " + (" + b + " + " + c + ") = ?", q.answer, {
+        slot: q.slot,
+        S: q.S,
+        nums: [a, b, c],
+      });
     });
   }
   function genA6() {
-    return tryN(100, function () {
-      var q = genA3();
+    var slot = pick(["a+b", "a-c", "b-c"]);
+    return tryN(150, function () {
+      var q = genA3(slot);
       if (!q || !q.nums) return null;
       var a = q.nums[0];
       var b = q.nums[1];
@@ -314,13 +334,24 @@
     });
   }
   function genA7() {
-    return fromA(genA1, "A7", function (a, b, c) {
-      return a + " − (" + b + " + " + c + ") = ?";
+    var slot = pick(["a-b", "a-c", "b+c"]);
+    return tryN(120, function () {
+      var q = genA1(slot);
+      if (!q || !q.nums) return null;
+      var a = q.nums[0];
+      var b = q.nums[1];
+      var c = q.nums[2];
+      return pack("A7", a + " − (" + b + " + " + c + ") = ?", q.answer, {
+        slot: q.slot,
+        S: q.S,
+        nums: [a, b, c],
+      });
     });
   }
   function genA8() {
-    return tryN(100, function () {
-      var q = genA2();
+    var slot = pick(["a-b", "a+c", "b-c"]);
+    return tryN(150, function () {
+      var q = genA2(slot);
       if (!q || !q.nums) return null;
       var a = q.nums[0];
       var b = q.nums[1];
