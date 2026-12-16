@@ -3,6 +3,15 @@
  */
 (function () {
   function getPageLayout(mode, level) {
+    /** L19 巧算括号：检验卷固定 20 题（型序 A1…D4），用 20 题版面 */
+    if (
+      mode === 'arithmetic' &&
+      Math.floor(Number(level) || 0) === (window.JmlArithmetic && window.JmlArithmetic.L19_LEVEL_INDEX != null
+        ? window.JmlArithmetic.L19_LEVEL_INDEX
+        : 18)
+    ) {
+      return { questionsPerPage: 20, perCol: 10, pageClass: 'jml-ws-page--20' };
+    }
     if (mode === 'arithmetic' || mode === 'decimal') {
       return { questionsPerPage: 30, perCol: 15, pageClass: 'jml-ws-page--30' };
     }

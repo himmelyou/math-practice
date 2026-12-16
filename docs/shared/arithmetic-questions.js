@@ -4,8 +4,8 @@
  * 关卡分层：
  * - 公开档 L1–L16（index 0–15）：闯关 / 生存封顶
  * - 隐藏档 L17–L20（index 16–19）：仅训练可解锁；热图格始终存在（管理端全显）
- * - LEVEL_DEFS：已上线出题的档（含已写好、待推天花板的隐藏档）；L19–L20 仍仅占位标签
- * - 内容天花板 CONTENT_MAX_INDEX：已推到 17（L18 可玩）；L19+ 仍待上线
+ * - LEVEL_DEFS：已上线出题的档（含已写好、待推天花板的隐藏档）；L20 仍仅占位标签
+ * - 内容天花板 CONTENT_MAX_INDEX：已推到 17（L18 可玩）；L19 出题已接入管理端，学员天花板未推
  *   解锁可提前记到 TOTAL；可玩 / 「解锁新等级」文案 / 学员热图显隐藏格
  *   都只到 min(已解锁, CONTENT_MAX_INDEX)
  */
@@ -18,7 +18,7 @@
   var TOTAL_MAX_INDEX = 19;
   /**
    * 学员可玩最高 index（含已上线隐藏档）。
-   * L19 题目上线后改为 18，以此类推。
+   * L19 管理端可印；推学员可玩时改为 18。
    */
   var CONTENT_MAX_INDEX = 17;
   var PUBLIC_LEVEL_COUNT = PUBLIC_MAX_INDEX + 1;
@@ -802,6 +802,18 @@
           generateQuestion() {
             return generateL18Question();
           }
+        },
+        {
+          id: "L19",
+          name: "第 19 级 · 巧算括号",
+          description:
+            "加/去括号与分配律简便算得数；检验卷固定 20 题：A1–A8、M1–M8、D1–D4 各 1、顺序不打乱。管理端可印；学员天花板未推前不可玩。",
+          operations: ["+", "-", "×", "÷"],
+          min: 1,
+          max: 999,
+          generateQuestion() {
+            return generateL19Question();
+          }
         }
       ];
 
@@ -944,7 +956,30 @@
   var L14_QUOTIENT_MAX = 99;
   var L17_LEVEL_INDEX = 16;
   var L18_LEVEL_INDEX = 17;
+  var L19_LEVEL_INDEX = 18;
+  /** L19 用固定题型序，不走题干去重（去重会打乱型序） */
   var DEDUP_LEVEL_INDICES = [4, 5, 6, 7, 8, 11, 14, 15, L17_LEVEL_INDEX, L18_LEVEL_INDEX];
+
+  function generateL19Question() {
+    var eng = global.JmlCleverBrackets;
+    if (eng && typeof eng.generateQuestion === "function") {
+      return eng.generateQuestion();
+    }
+    return {
+      a: 0,
+      b: 0,
+      op: "+",
+      text: "(100 − 3) × 8 = ?",
+      answer: 776,
+      baseLevelId: "L19",
+      typeId: "D1",
+    };
+  }
+
+  function resetL19Run() {
+    var eng = global.JmlCleverBrackets;
+    if (eng && typeof eng.resetRun === "function") eng.resetRun();
+  }
   var DEDUP_MAX_RETRIES = 100;
   var DEFAULT_SEGMENT_COUNT = 30;
   var l1Deck = [];
@@ -1429,6 +1464,11 @@
       lastBuiltLevelIndex = L14_LEVEL_INDEX;
       return;
     }
+    if (levelIndex === L19_LEVEL_INDEX) {
+      resetL19Run();
+      lastBuiltLevelIndex = L19_LEVEL_INDEX;
+      return;
+    }
     if (isDedupLevel(levelIndex)) {
       clearSegmentDedup(levelIndex);
       lastBuiltLevelIndex = levelIndex;
@@ -1541,6 +1581,11 @@
       lastBuiltLevelIndex = levelIndex;
       return buildL14Question();
     }
+    if (levelIndex === L19_LEVEL_INDEX) {
+      ensureSegmentReady(levelIndex);
+      lastBuiltLevelIndex = levelIndex;
+      return generateL19Question();
+    }
     if (isDedupLevel(levelIndex)) {
       ensureSegmentReady(levelIndex);
       lastBuiltLevelIndex = levelIndex;
@@ -1617,10 +1662,9 @@
 
   /**
    * 尚未写入 LEVEL_DEFS 的隐藏档占位（热图全谱用）。
-   * L17–L18 已进 LEVEL_DEFS 且 CONTENT_MAX=17；L19–L20 仍仅标签。
+   * L17–L19 已进 LEVEL_DEFS；CONTENT_MAX=17 故学员仍只到 L18；L20 仍仅标签。
    */
   var HIDDEN_LEVEL_STUB_LABELS = [
-    "L19 ·（未上线）",
     "L20 ·（未上线）",
   ];
   var LEVEL_LABELS_TOTAL = LEVEL_LABELS.concat(HIDDEN_LEVEL_STUB_LABELS);
@@ -1655,7 +1699,8 @@
     TOTAL_LEVEL_COUNT: TOTAL_LEVEL_COUNT,
     L17_LEVEL_INDEX: L17_LEVEL_INDEX,
     L18_LEVEL_INDEX: L18_LEVEL_INDEX,
-    /** 改此值推学员可玩天花板（当前 17=L18；L19 上线 → 18） */
+    L19_LEVEL_INDEX: L19_LEVEL_INDEX,
+    /** 改此值推学员可玩天花板（当前 17=L18；L19 推学员 → 18） */
     CONTENT_MAX_INDEX: CONTENT_MAX_INDEX,
     LEVEL_LABELS: LEVEL_LABELS,
     LEVEL_LABELS_TOTAL: LEVEL_LABELS_TOTAL,
