@@ -4286,15 +4286,17 @@
         );
       })
       .join('');
-    var gradeVal = advice.grade;
-    var gradeText =
-      gradeVal === 0
-        ? '学前'
-        : gradeVal === 13
-          ? '成人'
-          : gradeVal != null && gradeVal !== ''
-            ? gradeVal + '年级'
-            : '未填';
+    function formatAdviceGrade(val) {
+      if (val === 0) return '学前';
+      if (val === 13) return '成人';
+      if (val != null && val !== '') return val + '年级';
+      return '未填';
+    }
+    var realGradeVal = advice.realGrade != null ? advice.realGrade : advice.grade;
+    var abilityGradeVal =
+      advice.abilityGrade != null ? advice.abilityGrade : advice.grade;
+    var gradeText = formatAdviceGrade(realGradeVal);
+    var abilityText = formatAdviceGrade(abilityGradeVal);
 
     return (
       '<section class="jml-advice-banner">' +
@@ -4302,8 +4304,10 @@
       '<h3 class="jml-advice-title">助手练习建议</h3>' +
       '<span class="jml-advice-ver">' +
       escapeHtml(advice.ruleVersion || '') +
-      ' · 年级 ' +
+      ' · 真实 ' +
       escapeHtml(gradeText) +
+      ' · 能力 ' +
+      escapeHtml(abilityText) +
       ' · 未达可再试 · 1～5 都能跟局 / 碰巧完成</span>' +
       '<button type="button" class="jml-btn jml-advice-refresh" id="jml-advice-refresh" title="先清积压；若今日尚未开单则按最新情况整单重开（一天一次）">刷新</button>' +
       '<button type="button" class="jml-btn jml-advice-reset" id="jml-advice-reset" title="立刻重算未完成（改规则后纠偏用），冷却窗保留">重新开单</button>' +

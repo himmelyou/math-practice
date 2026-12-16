@@ -3088,6 +3088,8 @@
     }
     return {
       grade: opts.grade,
+      realGrade: opts.realGrade != null ? opts.realGrade : opts.grade,
+      abilityGrade: opts.abilityGrade != null ? opts.abilityGrade : opts.grade,
       rows: rows,
       profile: profile,
       scan: scan,
@@ -3354,6 +3356,8 @@
       ruleVersion: RULE_VERSION,
       todayKey: chinaDateKeyFromTs(nowTs),
       grade: ctx.grade,
+      realGrade: ctx.realGrade,
+      abilityGrade: ctx.abilityGrade,
       profile: ctx.profile,
       scanTarget: ctx.scan,
       lastFollow: sync.lastFollow || { kind: "none" },

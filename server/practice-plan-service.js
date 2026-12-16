@@ -172,9 +172,19 @@ function computePracticePlanForUser(opts) {
     user.primeCompositeCleared === true ||
     opts.primeFromIndex === true;
 
+  const gradeForPrior =
+    opts.gradeOverride != null && Number.isFinite(Number(opts.gradeOverride))
+      ? Math.floor(Number(opts.gradeOverride))
+      : user.abilityGrade != null && Number.isFinite(Number(user.abilityGrade))
+        ? Math.floor(Number(user.abilityGrade))
+        : user.grade != null
+          ? user.grade
+          : null;
   const advice = Advice.computePracticeAdvice({
     username: username,
-    grade: user.grade != null ? user.grade : null,
+    grade: gradeForPrior,
+    realGrade: opts.realGrade != null ? opts.realGrade : user.grade != null ? user.grade : null,
+    abilityGrade: opts.abilityGrade != null ? opts.abilityGrade : gradeForPrior,
     cells: cells,
     modeCells: modeCells,
     wrongAnswersVisible: wrongAnswersVisible,

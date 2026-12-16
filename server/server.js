@@ -45,6 +45,7 @@ const { createMonthlyReportBuilder } = require("./monthly-report-builder");
 const { createMonthlySnapshotStore } = require("./monthly-snapshot-store");
 const { createMonthlySnapshotWriter } = require("./monthly-snapshot");
 const practicePlanService = require("./practice-plan-service");
+const AbilityGrade = require("./ability-grade");
 const {
   DIVISIBILITY_HEATMAP_LEVEL_COUNT,
   heatLevelIndexFromAttempt,
@@ -351,6 +352,9 @@ function safeUserForStudent(u) {
   }
   if (out && Object.prototype.hasOwnProperty.call(out, "grade")) {
     delete out.grade;
+  }
+  if (out && Object.prototype.hasOwnProperty.call(out, "abilityGrade")) {
+    delete out.abilityGrade;
   }
   if (out && Object.prototype.hasOwnProperty.call(out, "adminNote")) {
     delete out.adminNote;
@@ -1359,10 +1363,27 @@ function computePracticePlanForUsername(username, opts) {
   }
   const cells = practicePlanService.arithmeticCellsFromHeatmapPayload(heatPayload);
   const modeCells = practicePlanService.modeCellsFromHeatmapPayload(heatPayload);
+  const settings = readCurriculumSettingsFile();
+  let userDirty = false;
+  // 非快照（学员拉单 / 管理端刷新重开）：刷新前一次抬到最高可证能力年级
+  if (!snapshot) {
+    const ab = AbilityGrade.refreshAbilityGradeOnPlan(user, heatPayload, settings);
+    if (ab.changed) userDirty = true;
+  } else {
+    AbilityGrade.ensureAbilityGradeField(user);
+  }
+  const abilityForAdvice = AbilityGrade.isGradeSet(user.abilityGrade)
+    ? AbilityGrade.clampGrade(user.abilityGrade)
+    : AbilityGrade.isGradeSet(user.grade)
+      ? AbilityGrade.clampGrade(user.grade)
+      : null;
   try {
     const advice = practicePlanService.computePracticePlanForUser({
       username,
       user,
+      gradeOverride: abilityForAdvice,
+      realGrade: user.grade != null ? user.grade : null,
+      abilityGrade: abilityForAdvice,
       runs: snapshot ? [] : runs,
       cells,
       modeCells,
@@ -1372,7 +1393,7 @@ function computePracticePlanForUsername(username, opts) {
       resetIncomplete: opts.resetIncomplete === true,
       snapshot: snapshot,
       wrongbookSessionDone: opts.wrongbookSessionDone === true,
-      settings: readCurriculumSettingsFile(),
+      settings: settings,
     });
     // 统计页已算出的预估全通 → 回写概览索引，避免概览列空着
     const estSec =
@@ -1383,6 +1404,9 @@ function computePracticePlanForUsername(username, opts) {
         ? Number(advice.clearEstimate.estimateSec)
         : null;
     if (overviewUserIndex.setLevelClearEstimateSec(user, estSec)) {
+      userDirty = true;
+    }
+    if (userDirty) {
       writeJson(USERS_FILE, usersData);
     }
     return { ok: true, advice, heatPayload, runs, user };
@@ -3210,6 +3234,7 @@ app.post("/api/register", async (req, res) => {
         createdBy: "self",
         createdAt: Date.now(),
         grade: g.value,
+        abilityGrade: g.value,
       };
       data.users.push(newUser);
       return { ok: true };
@@ -3641,6 +3666,7 @@ app.post("/api/user/:username/grade", requireStudentAuth, ensureOwnData, (req, r
     return res.status(400).json({ ok: false, error: g.error, needsGrade: true });
   }
   u.grade = g.value;
+  u.abilityGrade = g.value;
   writeJson(USERS_FILE, data);
   res.json({ ok: true, needsGrade: false, user: safeUserForStudent(u) });
 });
@@ -3709,9 +3735,17 @@ function recommendTrainingLevelForUser(username, user, runs, heatPayloadOpt) {
       : practicePlanService.levelBestFromRuns(runList);
   let pick = null;
   try {
+    AbilityGrade.ensureAbilityGradeField(user);
+    const abGrade = AbilityGrade.isGradeSet(user.abilityGrade)
+      ? AbilityGrade.clampGrade(user.abilityGrade)
+      : user && user.grade != null
+        ? user.grade
+        : null;
     pick = Advice.recommendTrainingLevel({
       username,
-      grade: user && user.grade != null ? user.grade : null,
+      grade: abGrade,
+      realGrade: user && user.grade != null ? user.grade : null,
+      abilityGrade: abGrade,
       cells: practicePlanService.arithmeticCellsFromHeatmapPayload(heatPayload),
       modeCells: practicePlanService.modeCellsFromHeatmapPayload(heatPayload),
       runs: runList,
@@ -3840,6 +3874,8 @@ function adminPracticePlanPayload(advice) {
     ok: true,
     ruleVersion: advice.ruleVersion,
     grade: advice.grade,
+    realGrade: advice.realGrade != null ? advice.realGrade : advice.grade,
+    abilityGrade: advice.abilityGrade != null ? advice.abilityGrade : advice.grade,
     profile: advice.profile,
     scanTarget: advice.scanTarget,
     queue: advice.queue,
@@ -5226,6 +5262,17 @@ app.post("/api/admin/users/bulk-upgrade-grade", (req, res) => {
       return;
     }
     u.grade = bumped.value;
+    if (bumped.value == null) {
+      /* 12→清空：能力年级保留 */
+    } else {
+      const prevAb = u.abilityGrade;
+      u.abilityGrade = AbilityGrade.abilityAfterRealGradeChange(
+        prevAb,
+        bumped.value,
+        null,
+        null
+      );
+    }
     upgraded += 1;
     if (bumped.cleared) clearedFrom12 += 1;
   });
@@ -5526,7 +5573,25 @@ app.put("/api/admin/users/:username", async (req, res) => {
   if (updates.grade !== undefined) {
     const g = normalizeAdminGrade(updates.grade);
     if (g.error) return res.status(400).json({ ok: false, error: g.error });
-    data.users[idx].grade = g.value;
+    const uGrade = data.users[idx];
+    const prevAbility = uGrade.abilityGrade;
+    uGrade.grade = g.value;
+    if (g.value == null) {
+      // 真实年级清空：能力年级保留（管理端不可手改能力）
+    } else {
+      let heatForGrade = null;
+      try {
+        heatForGrade = buildHeatmapPayloadFromCacheOnly(uGrade.username);
+      } catch (eHeat) {
+        heatForGrade = null;
+      }
+      uGrade.abilityGrade = AbilityGrade.abilityAfterRealGradeChange(
+        prevAbility,
+        g.value,
+        heatForGrade,
+        readCurriculumSettingsFile()
+      );
+    }
   }
   if (updates.adminNote !== undefined) {
     const n = normalizeAdminNote(updates.adminNote);
