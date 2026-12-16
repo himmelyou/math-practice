@@ -401,11 +401,11 @@
     });
   }
 
-  // —— M2 a÷b×c （对齐 M1：除数≤10）——
+  // —— M2 a÷b×c：三槽；商≤10；除数相关≤10 ——
   function genM2(forcedSlot) {
-    var slots = ["a/b", "b/c"];
+    var slots = ["a/b", "b/c", "c/b"];
     var slot = forcedSlot || pick(slots);
-    return tryN(120, function () {
+    return tryN(150, function () {
       var a;
       var b;
       var c;
@@ -413,24 +413,35 @@
       var r;
       var ans;
       if (slot === "a/b") {
+        // a÷b=q，2≤q≤10；再 ×c；互斥：b 与 c 互不整除
         b = randomInt(2, 10);
-        q = randomInt(2, 20);
+        q = randomInt(2, 10);
         a = b * q;
         c = randomInt(2, 10);
+        if (b % c === 0 || c % b === 0) return null;
         ans = q * c;
-        if (b % c === 0) return null;
-      } else {
+      } else if (slot === "b/c") {
+        // b÷c=r，2≤r≤10；巧算 a÷r；互斥：a 不被 b 整除
         c = randomInt(2, 10);
         r = randomInt(2, 10);
         b = c * r;
-        if (b > 90) return null;
+        if (b > 100) return null;
         a = randomInt(2, 20) * r;
         if (a % b === 0) return null;
+        if (c % b === 0) return null;
         ans = a / r;
-        if (ans !== Math.floor(ans)) return null;
+        if (ans !== Math.floor(ans) || ans < 1) return null;
+      } else {
+        // c÷b=r，2≤r≤10；a 两位数且不能被 b 整除；巧算 a×(c÷b)=a×r
+        b = randomInt(2, 10);
+        r = randomInt(2, 10);
+        c = b * r;
+        if (c > 100) return null;
+        a = randomInt(10, 99);
+        if (a % b === 0) return null;
+        if (b % c === 0) return null;
+        ans = a * r;
       }
-      if (a % b !== 0 && slot === "a/b") return null;
-      if (slot === "a/b") ans = (a / b) * c;
       if (ans !== Math.floor(ans) || ans < 0 || ans > 999) return null;
       return pack("M2", a + " ÷ " + b + " × " + c + " = ?", ans, {
         slot: slot,
@@ -439,7 +450,7 @@
     });
   }
 
-  // —— M3 a×b÷c ——
+  // —— M3 a×b÷c：q≤10；c≤25；恰一个被乘数是 c 的倍数 ——
   function genM3(forcedSlot) {
     var slots = ["b/c", "a/c"];
     var slot = forcedSlot || pick(slots);
@@ -449,17 +460,14 @@
       var c;
       var q;
       var ans;
-      c = randomInt(2, 10);
+      c = randomInt(2, 25);
+      q = randomInt(2, 10);
       if (slot === "b/c") {
-        q = randomInt(2, 20);
-        if (q >= 100) return null;
         b = c * q;
         a = randomInt(2, 20);
         if (a % c === 0) return null;
         ans = a * q;
       } else {
-        q = randomInt(2, 20);
-        if (q >= 100) return null;
         a = c * q;
         b = randomInt(2, 20);
         if (b % c === 0) return null;
@@ -475,24 +483,32 @@
     });
   }
 
-  // —— M4 a×b×c 朋友数 ——
+  /** 第三因子：两位数，且非 2、非 5 的倍数（逼换序用朋友对） */
+  function randomM4Third() {
+    var n;
+    var i;
+    for (i = 0; i < 40; i += 1) {
+      n = randomInt(10, 99);
+      if (n % 2 === 0 || n % 5 === 0) continue;
+      return n;
+    }
+    return 11;
+  }
+
+  // —— M4 a×b×c 朋友数：禁止 a×b 为朋友槽，必须换序 ——
   function genM4(forcedSlot) {
-    var slots = ["a*b", "a*c", "b*c"];
-    var slot = forcedSlot || pick(slots);
-    return tryN(80, function () {
+    var slots = ["a*c", "b*c"];
+    var slot = forcedSlot && slots.indexOf(forcedSlot) >= 0 ? forcedSlot : pick(slots);
+    return tryN(100, function () {
       var P = Math.random() < 0.45 ? 10 : 100;
       var pair = P === 10 ? pick(FRIEND_PAIRS_10) : pick(FRIEND_PAIRS_100);
       var f1 = pair[0];
       var f2 = pair[1];
-      var third = randomInt(2, 12);
+      var third = randomM4Third();
       var a;
       var b;
       var c;
-      if (slot === "a*b") {
-        a = f1;
-        b = f2;
-        c = third;
-      } else if (slot === "a*c") {
+      if (slot === "a*c") {
         a = f1;
         c = f2;
         b = third;
@@ -501,11 +517,12 @@
         c = f2;
         a = third;
       }
-      if (slot !== "a*b" && (a * b === 10 || a * b === 100)) return null;
+      // 左起 a×b 不得已是朋友积；其余非抽中槽亦不成 10/100
+      if (a * b === 10 || a * b === 100) return null;
       if (slot !== "a*c" && (a * c === 10 || a * c === 100)) return null;
       if (slot !== "b*c" && (b * c === 10 || b * c === 100)) return null;
       var ans = a * b * c;
-      if (ans > 5000) return null;
+      if (ans > 20000) return null;
       return pack("M4", a + " × " + b + " × " + c + " = ?", ans, {
         slot: slot,
         P: P,
@@ -528,41 +545,145 @@
     });
   }
 
-  /** M5–M8：复用底型全槽；题面括号内运算须整除/合法 */
-  function genM5() {
-    return fromM(genM4, "M5", function (a, b, c) {
-      return a + " × (" + b + " × " + c + ") = ?";
-    });
-  }
-  function genM6() {
+  /**
+   * M5 a×(b×c)：与 M4 同数感；朋友对只能是 a×b 或 a×c（须换序/抽括号内一项），
+   * 禁止 b×c 已是朋友；第三因子两位且非 2/5 倍。
+   */
+  function genM5(forcedSlot) {
+    var slots = ["a*b", "a*c"];
+    var slot = forcedSlot && slots.indexOf(forcedSlot) >= 0 ? forcedSlot : pick(slots);
     return tryN(100, function () {
-      var q = genM3();
-      if (!q || !q.nums) return null;
-      var a = q.nums[0];
-      var b = q.nums[1];
-      var c = q.nums[2];
-      if (b % c !== 0) return null;
-      return pack("M6", a + " × (" + b + " ÷ " + c + ") = ?", q.answer, {
-        slot: q.slot,
+      var P = Math.random() < 0.45 ? 10 : 100;
+      var pair = P === 10 ? pick(FRIEND_PAIRS_10) : pick(FRIEND_PAIRS_100);
+      var f1 = pair[0];
+      var f2 = pair[1];
+      var third = randomM4Third();
+      var a;
+      var b;
+      var c;
+      if (slot === "a*b") {
+        a = f1;
+        b = f2;
+        c = third;
+      } else {
+        a = f1;
+        c = f2;
+        b = third;
+      }
+      if (b * c === 10 || b * c === 100) return null;
+      if (slot !== "a*b" && (a * b === 10 || a * b === 100)) return null;
+      if (slot !== "a*c" && (a * c === 10 || a * c === 100)) return null;
+      var ans = a * b * c;
+      if (ans > 20000) return null;
+      return pack("M5", a + " × (" + b + " × " + c + ") = ?", ans, {
+        slot: slot,
+        P: P,
         nums: [a, b, c],
       });
     });
   }
-  function genM7() {
-    return fromM(genM1, "M7", function (a, b, c) {
-      return a + " ÷ (" + b + " × " + c + ") = ?";
+  /**
+   * M6 a×(b÷c)：b 不能被 c 整除（括号内先÷走不通）；
+   * a 能被 c 整除，2≤a/c≤10，c≤25；巧算拆括号 → (a÷c)×b。
+   */
+  function genM6() {
+    return tryN(120, function () {
+      var c = randomInt(2, 25);
+      var q = randomInt(2, 10);
+      var a = c * q;
+      var b = randomInt(2, 20);
+      if (b % c === 0) return null;
+      var ans = q * b;
+      if (ans !== Math.floor(ans) || ans < 0 || ans > 2000) return null;
+      return pack("M6", a + " × (" + b + " ÷ " + c + ") = ?", ans, {
+        slot: "a/c",
+        nums: [a, b, c],
+      });
     });
   }
-  function genM8() {
-    return tryN(100, function () {
-      var q = genM2();
-      if (!q || !q.nums) return null;
-      var a = q.nums[0];
-      var b = q.nums[1];
-      var c = q.nums[2];
-      if (b % c !== 0) return null;
-      return pack("M8", a + " ÷ (" + b + " ÷ " + c + ") = ?", q.answer, {
-        slot: q.slot,
+  /**
+   * M7 a÷(b×c) 逼拆：b×c 不得为整十/整百（括号内先乘不够巧）；
+   * 拆后 a÷b 或 a÷c 先得整十 S，再÷另一除数；除数≤10、终商≤10（对齐 M1）。
+   */
+  function genM7(forcedSlot) {
+    var slots = ["a/b", "a/c"];
+    var slot = forcedSlot && slots.indexOf(forcedSlot) >= 0 ? forcedSlot : pick(slots);
+    return tryN(150, function () {
+      var S = pick(
+        ROUND_S.filter(function (x) {
+          return x < 100;
+        })
+      );
+      var a;
+      var b;
+      var c;
+      var ans;
+      var prod;
+      if (slot === "a/b") {
+        c = randomInt(2, 10);
+        if (S % c !== 0) return null;
+        ans = S / c;
+        if (ans < 1 || ans > 10) return null;
+        b = randomInt(2, 10);
+        a = S * b;
+        prod = b * c;
+        if (isRoundS(prod)) return null;
+        if (a % c === 0 && isRoundS(a / c)) return null;
+      } else {
+        b = randomInt(2, 10);
+        if (S % b !== 0) return null;
+        ans = S / b;
+        if (ans < 1 || ans > 10) return null;
+        c = randomInt(2, 10);
+        a = S * c;
+        prod = b * c;
+        if (isRoundS(prod)) return null;
+        if (a % b === 0 && isRoundS(a / b)) return null;
+      }
+      if (prod === 0 || a % prod !== 0 || a / prod !== ans) return null;
+      return pack("M7", a + " ÷ (" + b + " × " + c + ") = ?", ans, {
+        slot: slot,
+        S: S,
+        nums: [a, b, c],
+      });
+    });
+  }
+
+  /**
+   * M8 a÷(b÷c) 逼拆：b 不能被 c 整除。
+   * 二槽：a÷b 再×c；或 c÷b 再 a×r（对齐 M2 的 a/b、c/b）。
+   */
+  function genM8(forcedSlot) {
+    var slots = ["a/b", "c/b"];
+    var slot = forcedSlot && slots.indexOf(forcedSlot) >= 0 ? forcedSlot : pick(slots);
+    return tryN(150, function () {
+      var a;
+      var b;
+      var c;
+      var q;
+      var r;
+      var ans;
+      if (slot === "a/b") {
+        b = randomInt(2, 10);
+        q = randomInt(2, 10);
+        a = b * q;
+        c = randomInt(2, 10);
+        if (b % c === 0) return null;
+        if (c % b === 0) return null;
+        ans = q * c;
+      } else {
+        b = randomInt(2, 10);
+        r = randomInt(2, 10);
+        c = b * r;
+        if (c > 100) return null;
+        a = randomInt(10, 99);
+        if (a % b === 0) return null;
+        if (b % c === 0) return null;
+        ans = a * r;
+      }
+      if (ans !== Math.floor(ans) || ans < 0 || ans > 999) return null;
+      return pack("M8", a + " ÷ (" + b + " ÷ " + c + ") = ?", ans, {
+        slot: slot,
         nums: [a, b, c],
       });
     });
