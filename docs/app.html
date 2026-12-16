@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Number Sense Lab</title>
   <script src="config.js?v=43"></script>
-  <script src="shared/app-version.js?v=155"></script>
+  <script src="shared/app-version.js?v=156"></script>
   <style>
     :root {
       --bg: #e6f3ff;
@@ -20315,6 +20315,7 @@
 
     /**
      * 本地解析前沿解锁（不写库）。文案仅当新解锁档已在内容天花板内可玩时才显示。
+     * L16 错≤1：一次解锁到隐藏档顶（对标平方数 L1→L4），不解到通关位 CAP。
      */
     function resolveTrainingFrontierUnlockLocal(levelThisRun, wrongCount) {
       lastTrainingUnlockDidUnlock = false;
@@ -20325,13 +20326,27 @@
         TRAINING_UNLOCK_CAP,
         Math.max(0, Math.floor(Number(trainingUnlockedMaxBeforeRun) || 0))
       );
-      const outcome = R.resolve({
+      let outcome = R.resolve({
         startLevel: levelThisRun,
         wrongCount: wrongCount,
         unlockedMaxBefore: before,
         maxLevel: TRAINING_TOTAL_MAX,
       });
-      if (!outcome || outcome.resultKey !== "unlockNew") return outcome;
+      if (!outcome) return null;
+      // 对标平方数 resolvePsRunOutcome：L16 + 错≤1 → 一次开到 TOTAL_MAX（L20）
+      const start = Math.max(0, Math.floor(Number(levelThisRun) || 0));
+      const wrong = Math.max(0, Math.floor(Number(wrongCount) || 0));
+      if (start === TRAINING_PUBLIC_MAX && wrong <= 1) {
+        const openAll = TRAINING_TOTAL_MAX;
+        const prev = Math.max(0, Math.floor(Number(outcome.savedUnlockedMax) || 0));
+        if (prev < openAll) {
+          outcome = Object.assign({}, outcome, {
+            savedUnlockedMax: openAll,
+            resultKey: outcome.resultKey === "keepGoing" ? "unlockNew" : outcome.resultKey,
+          });
+        }
+      }
+      if (outcome.resultKey !== "unlockNew") return outcome;
       const beforePlayable = Math.min(before, TRAINING_CONTENT_MAX);
       const afterPlayable = Math.min(
         Math.floor(Number(outcome.savedUnlockedMax) || 0),
