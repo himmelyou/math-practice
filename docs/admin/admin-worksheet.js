@@ -183,8 +183,12 @@
       return fm.buildRun(level, count).map(mapFactorsMultiplesQuestion);
     }
     if (mode === 'arithmetic' && window.JmlArithmetic && typeof window.JmlArithmetic.resetLevelDeck === 'function') {
+      var arIdx = window.JmlArithmetic;
+      var keepOrder =
+        level === (arIdx.L13_LEVEL_INDEX != null ? arIdx.L13_LEVEL_INDEX : 12) ||
+        level === (arIdx.L19_LEVEL_INDEX != null ? arIdx.L19_LEVEL_INDEX : 18);
       window.JmlArithmetic.resetLevelDeck(level, count, {
-        keepPoolOrder: level === (window.JmlArithmetic.L13_LEVEL_INDEX || 12),
+        keepPoolOrder: keepOrder,
       });
     }
     if (mode === 'decimal' && window.JmlDecimal && typeof window.JmlDecimal.resetLevelSegment === 'function') {

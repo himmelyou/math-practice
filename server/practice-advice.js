@@ -37,13 +37,42 @@
   } catch (eModes) {
     Modes = null;
   }
+  var Curriculum = null;
+  try {
+    if (typeof require === "function") Curriculum = require("../docs/shared/curriculum-settings");
+  } catch (eCur) {
+    Curriculum = null;
+  }
+  /** 本轮建议计算用的年级设置（normalize 后）；无则退回硬编码 prior */
+  var curriculumOverlay = null;
+
+  function applyCurriculumSettings(raw) {
+    if (!Curriculum || typeof Curriculum.normalize !== "function") {
+      curriculumOverlay = null;
+      return null;
+    }
+    curriculumOverlay = Curriculum.normalize(raw || {});
+    return curriculumOverlay;
+  }
+
+  function resolveModePrior(modeId, grade, levelIndex) {
+    if (Curriculum && curriculumOverlay) {
+      return Curriculum.modePrior(curriculumOverlay, modeId, grade, levelIndex);
+    }
+    if (Modes && typeof Modes.modeCurriculumPrior === "function") {
+      return Modes.modeCurriculumPrior(modeId, grade, levelIndex);
+    }
+    return "blocked";
+  }
+
   /**
    * 任务/开新关只看「内容已上线」档。
-   * 当前 = 18（L1–L18，与 JmlArithmetic.CONTENT_MAX_INDEX+1 同步）；L19 上线后改为 19。
+   * 当前 = 19（L1–L19，与 JmlArithmetic.CONTENT_MAX_INDEX+1 同步）。
    * 隐藏档在内容上线且学员已解锁后，可作四则开新关。
    * 闯关封顶 / 「其它模式入队」仍按公开档 L1–L16（ARITH_PUBLIC_LEVEL_COUNT）。
+   * 同步年级 / 进度外：管理端年级设置（curriculum）；缺省用内置预填。
    */
-  var LEVEL_COUNT = 18;
+  var LEVEL_COUNT = 19;
   var ARITH_CONTENT_MAX_INDEX = LEVEL_COUNT - 1;
   var ARITH_PUBLIC_LEVEL_COUNT = 16;
   var ARITH_PUBLIC_MAX_INDEX = ARITH_PUBLIC_LEVEL_COUNT - 1;
@@ -133,10 +162,20 @@
   }
 
   function curriculumPrior(grade, levelIndex) {
+    if (Curriculum && curriculumOverlay) {
+      var fromCfg = Curriculum.arithPrior(curriculumOverlay, grade, levelIndex);
+      if (fromCfg === "blocked") return "ahead"; // 四则进度外：展示/洞逻辑按超前，并由 row.blocked 剔除
+      return fromCfg;
+    }
     var L = clampLevel(levelIndex) + 1;
     if (grade === null || grade === undefined || grade === "") return "unknown";
     var g = Number(grade);
     if (!Number.isInteger(g) || g < 0 || g > 13) return "unknown";
+    if (L === 19) {
+      if (g < 5) return "ahead";
+      if (g === 5) return "current";
+      return "learned";
+    }
     if (g === 0) return L <= 4 ? "current" : "ahead";
     if (g === 1) {
       if (L <= 6) return "learned";
@@ -158,6 +197,12 @@
       return "current";
     }
     return "learned";
+  }
+
+  function arithRowBlocked(levelIndex) {
+    if (!Curriculum || !curriculumOverlay) return false;
+    var row = Curriculum.findRow(curriculumOverlay, "arithmetic", levelIndex);
+    return !!(row && row.outOfPath);
   }
 
   /**
@@ -440,6 +485,7 @@
     var rows = [];
     for (var i = 0; i < LEVEL_COUNT; i += 1) {
       var cell = getCell(cells, i);
+      var blocked = arithRowBlocked(i);
       var prior = curriculumPrior(grade, i);
       var n = cell && Number.isFinite(Number(cell.n)) ? Number(cell.n) : 0;
       var p = cell && cell.p != null && Number.isFinite(Number(cell.p)) ? Number(cell.p) : null;
@@ -462,6 +508,7 @@
           cell && cell.meanLnCorrect != null && Number.isFinite(Number(cell.meanLnCorrect))
             ? Number(cell.meanLnCorrect)
             : null,
+        blocked: blocked,
       };
       row.stageLabel = stageLabelOf(row);
       rows.push(row);
@@ -873,7 +920,11 @@
       pickNote = "ahead_thin_only";
     } else {
       var openable = rows.filter(function (r) {
-        return (r.prior === "current" || r.prior === "unknown") && r.stage === "no_data";
+        return (
+          !r.blocked &&
+          (r.prior === "current" || r.prior === "unknown") &&
+          r.stage === "no_data"
+        );
       });
       if (openable.length) {
         primaryRow = openable[0];
@@ -886,23 +937,23 @@
   function splitGroups(rows) {
     return {
       schoolHoles: rows.filter(function (r) {
-        return inSchoolPrior(r.prior) && (r.stage === "weak" || r.stage === "shaky");
+        return !r.blocked && inSchoolPrior(r.prior) && (r.stage === "weak" || r.stage === "shaky");
       }),
       /** 超前且已有数据的黄橙（准度或速度）；校内已激活均流畅后进五格（见 uniqueSeeds） */
       aheadHoles: rows.filter(function (r) {
         return aheadHoleEligible(r);
       }),
       aheadNoData: rows.filter(function (r) {
-        return r.prior === "ahead" && r.stage === "no_data";
+        return !r.blocked && r.prior === "ahead" && r.stage === "no_data";
       }),
       aheadMastered: rows.filter(function (r) {
-        return r.prior === "ahead" && r.stage === "mastered";
+        return !r.blocked && r.prior === "ahead" && r.stage === "mastered";
       }),
       aheadThin: rows.filter(function (r) {
-        return r.prior === "ahead" && (r.stage === "thin" || r.stage === "shaky");
+        return !r.blocked && r.prior === "ahead" && (r.stage === "thin" || r.stage === "shaky");
       }),
       schoolMastered: rows.filter(function (r) {
-        return inSchoolPrior(r.prior) && r.stage === "mastered";
+        return !r.blocked && inSchoolPrior(r.prior) && r.stage === "mastered";
       }),
     };
   }
@@ -912,7 +963,7 @@
    * 是否进队还要校内已激活均流畅（未过慢），见 canScheduleAheadHoles。
    */
   function aheadHoleEligible(row) {
-    if (!row || row.prior !== "ahead") return false;
+    if (!row || row.blocked || row.prior !== "ahead") return false;
     if (row.stage !== "weak" && row.stage !== "shaky") return false;
     return row.p != null && Number.isFinite(Number(row.p));
   }
@@ -1026,9 +1077,21 @@
     };
   }
 
+  function modeAllowedWithCurriculum(modeId, grade) {
+    if (!Modes || !Modes.MODE_META[modeId]) return false;
+    var meta = Modes.MODE_META[modeId];
+    if (meta.singlePool) return resolveModePrior(modeId, grade, 0) !== "blocked";
+    var i;
+    for (i = 0; i < meta.levelCount; i += 1) {
+      if (resolveModePrior(modeId, grade, i) !== "blocked") return true;
+    }
+    if (modeId === "factorsMultiples" && resolveModePrior(modeId, grade, -1) !== "blocked") return true;
+    return false;
+  }
+
   function buildFactorsY0Row(grade, y0Cell) {
     var cell = y0Cell && typeof y0Cell === "object" ? y0Cell : emptyPrimeY0HeatCell();
-    var priorRaw = Modes.modeCurriculumPrior("factorsMultiples", grade, -1);
+    var priorRaw = resolveModePrior("factorsMultiples", grade, -1);
     var prior = priorRaw === "blocked" ? "ahead" : priorRaw;
     var n = cell && Number.isFinite(Number(cell.n)) ? Number(cell.n) : 0;
     var p = cell && cell.p != null && Number.isFinite(Number(cell.p)) ? Number(cell.p) : null;
@@ -1074,7 +1137,7 @@
   function buildModePack(modeId, grade, cells, opts) {
     opts = opts || {};
     if (!Modes || !Modes.MODE_META[modeId]) return null;
-    if (!Modes.modeAllowed(modeId, grade)) return null;
+    if (!modeAllowedWithCurriculum(modeId, grade)) return null;
     var meta = Modes.MODE_META[modeId];
     var rows = buildGenericRows(
       grade,
@@ -1085,18 +1148,18 @@
         return Modes.modeLevelLabel(modeId, i);
       },
       function (g, i) {
-        var pr = Modes.modeCurriculumPrior(modeId, g, i);
+        var pr = resolveModePrior(modeId, g, i);
         return pr === "blocked" ? "ahead" : pr;
       }
     );
     rows.forEach(function (r) {
-      var raw = Modes.modeCurriculumPrior(modeId, grade, r.levelIndex);
+      var raw = resolveModePrior(modeId, grade, r.levelIndex);
       if (raw === "blocked") {
         r.prior = "ahead";
         r.blocked = true;
       }
     });
-    /** 因倍前置 Y0（质数合数）；四年级 prior=blocked，不进洞/开新 */
+    /** 因倍前置 Y0（质数合数）；进度外不进洞/开新 */
     if (modeId === "factorsMultiples") {
       rows.unshift(buildFactorsY0Row(grade, opts.y0Cell));
     }
@@ -2712,6 +2775,7 @@
    */
   function recommendTrainingLevel(opts) {
     opts = opts || {};
+    applyCurriculumSettings(opts.settings);
     var nowTs = opts.nowTs != null && Number.isFinite(Number(opts.nowTs)) ? Number(opts.nowTs) : Date.now();
     var ctx = buildAdviceContext(opts);
     var plan = opts.savedPlan || null;
@@ -3055,6 +3119,7 @@
 
   function computePracticeAdvice(opts) {
     opts = opts || {};
+    applyCurriculumSettings(opts.settings);
     var ctx = buildAdviceContext(opts);
     var nowTs = opts.nowTs != null && Number.isFinite(Number(opts.nowTs)) ? Number(opts.nowTs) : Date.now();
     var sync = syncPlan(opts.savedPlan || null, ctx, opts.runs || [], nowTs, opts.username || "", {

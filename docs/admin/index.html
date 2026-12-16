@@ -15,13 +15,13 @@
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <!-- JML-ADMIN-STATIC-REV: 54 · Y2 倍乘填空卷 -->
-  <meta name="jml-admin-static-rev" content="54" />
+  <!-- JML-ADMIN-STATIC-REV: 55 · 年级设置 -->
+  <meta name="jml-admin-static-rev" content="55" />
 
 
   <title>后台管理 · Jarvis Math Lab</title>
   <link rel="stylesheet" href="../shared/admin-shell.css?v=2" />
-  <link rel="stylesheet" href="admin-panel.css?v=46" />
+  <link rel="stylesheet" href="admin-panel.css?v=47" />
   <link rel="stylesheet" href="admin-worksheet.css?v=28" />
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div class="jml-tabs" role="tablist">
         <button type="button" class="jml-tab active" data-tab="accounts" role="tab">账号管理</button>
         <button type="button" class="jml-tab" data-tab="traffic" role="tab">流量概览</button>
-        <button type="button" class="jml-tab" data-tab="levels" role="tab">等级设置</button>
+        <button type="button" class="jml-tab" data-tab="levels" role="tab">年级设置</button>
         <button type="button" class="jml-tab" data-tab="avatars" role="tab">头像管理</button>
         <button type="button" class="jml-tab" data-tab="i18n" role="tab">文字管理</button>
         <button type="button" class="jml-tab" data-tab="gameGuide" role="tab">游戏说明</button>
@@ -132,20 +132,10 @@
           <button type="button" id="jml-btn-save-levels" class="jml-btn jml-btn-primary">保存设置</button>
           <button type="button" id="jml-btn-reset-levels" class="jml-btn">恢复默认</button>
         </div>
-        <p class="muted jml-levels-hint">难度说明仅填正文；学员端按语言自动加「第 n 级 ·」或「Level n ·」前缀。训练模式结算：通关准确率（0–100%），不低于该线升级，否则保持本级。</p>
-        <div class="jml-table-wrap">
-          <table class="jml-level-table">
-            <thead>
-              <tr>
-                <th class="jml-col-rank">等级</th>
-                <th class="jml-col-desc">说明（繁體中文）</th>
-                <th class="jml-col-desc-en">Description (English)</th>
-                <th>通关准确率 %</th>
-              </tr>
-            </thead>
-            <tbody id="jml-levels-tbody"></tbody>
-          </table>
-        </div>
+        <p class="muted jml-levels-hint">
+          每关填<strong>同步年级</strong>：学员年级低于同步→超前，等于→同步，高于→已学。勾选<strong>进度外</strong>则任意年级都不进任务推送（仅自选）。说明仅填正文；学员端自动加等级前缀。默认值已按旧程序规则预填。
+        </p>
+        <div id="jml-curriculum-root" class="jml-curriculum-root"></div>
       </div>
 
       <div id="panel-avatars" class="jml-tab-panel hidden" data-panel="avatars" role="tabpanel">
@@ -253,7 +243,7 @@
 
       <div id="panel-worksheet" class="jml-tab-panel hidden" data-panel="worksheet" role="tabpanel">
         <p class="jml-worksheet-hint">
-          按主站规则随机出题。四则 L1–L19（L17/L18 训练可玩；L19 巧算括号检验卷一页 20 题、型序 A1…D4 固定，学员天花板未推；闯关/生存仍到 L16）/ 小数每页 30 题，拆括号每页 20 题，整除每页 24 题；因数倍数 Y1/Y2 每页 28 题（分解填空 / 11～30 的 2～5 倍），Y3–Y6 每页 24 题；分数 F1–F4 每页 24 题（两类上下各 12）；X 混合卷一套两页（约分/比大小/加减/乘/除各 8，「页数」=套数）。可先填姓名再打印，或打印后手写。
+          按主站规则随机出题。四则 L1–L19（L17–L19 训练可玩；L19 检验卷一页 20 题、型序 A1…D4 固定，训练打乱；闯关/生存仍到 L16）/ 小数每页 30 题，拆括号每页 20 题，整除每页 24 题；因数倍数 Y1/Y2 每页 28 题（分解填空 / 11～30 的 2～5 倍），Y3–Y6 每页 24 题；分数 F1–F4 每页 24 题（两类上下各 12）；X 混合卷一套两页（约分/比大小/加减/乘/除各 8，「页数」=套数）。可先填姓名再打印，或打印后手写。
         </p>
         <div class="jml-worksheet-controls">
           <div class="jml-worksheet-field">
@@ -371,9 +361,9 @@
     </div>
   </div>
 
-  <script src="../shared/app-version.js?v=147"></script>
+  <script src="../shared/app-version.js?v=158"></script>
   <script>
-    window.JML_ADMIN_STATIC_REV = "52";
+    window.JML_ADMIN_STATIC_REV = "55";
     (function () {
       var el = document.getElementById("jml-admin-version");
       if (!el) return;
@@ -392,17 +382,18 @@
     })();
   </script>
   <script src="../shared/admin-auth.js?v=21"></script>
-  <script src="../shared/clever-brackets-questions.js?v=10"></script>
-  <script src="../shared/arithmetic-questions.js?v=53"></script>
+  <script src="../shared/clever-brackets-questions.js?v=11"></script>
+  <script src="../shared/arithmetic-questions.js?v=54"></script>
   <script src="../shared/expand-brackets-questions.js?v=49"></script>
   <script src="../shared/decimal-questions.js?v=51"></script>
   <script src="../shared/divisibility-questions.js?v=5"></script>
   <script src="../shared/fraction-questions.js?v=4"></script>
   <script src="../shared/factors-multiples-questions.js?v=15"></script>
   <script src="../shared/admin-image-normalize.js?v=1"></script>
-    <script src="admin-panel.js?v=62"></script>
+  <script src="../shared/curriculum-settings.js?v=1"></script>
+  <script src="admin-panel.js?v=63"></script>
   <script src="admin-traffic.js?v=4"></script>
-  <script src="admin-worksheet.js?v=35"></script>
+  <script src="admin-worksheet.js?v=36"></script>
   <script src="admin-achievements.js?v=9"></script>
   <script>
     document.addEventListener('DOMContentLoaded', function () {

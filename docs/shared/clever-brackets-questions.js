@@ -1,7 +1,7 @@
 /**
  * 巧算括号出题（四则 L19）
  * 规格见仓库根目录《巧算括号出题说明.md》v0.9
- * 管理端可印；CONTENT_MAX 未推前学员不可玩。
+ * 训练：resetRun({ shuffle:true }) 打乱型序；管理端检验卷保持固定序。
  */
 (function (global) {
   function randomInt(min, max) {
@@ -980,6 +980,8 @@
 
   var RUN_SIZE = ORDERED_TYPE_IDS.length;
   var runCursor = 0;
+  /** 本局型序：默认检验固定序；训练 resetRun({ shuffle:true }) 后为打乱副本 */
+  var runTypeOrder = ORDERED_TYPE_IDS.slice();
 
   var FALLBACKS_BY_TYPE = {
     A1: pack("A1", "128 − 45 − 55 = ?", 28, { slot: "b+c", S: 100, nums: [128, 45, 55] }),
@@ -1003,12 +1005,18 @@
     return FALLBACKS_BY_TYPE.A1;
   }
 
-  function resetRun() {
+  /**
+   * @param {{ shuffle?: boolean }} [opts]
+   * shuffle:true → 训练局打乱 20 型顺序；默认/false → 检验卷固定 A1…D4。
+   */
+  function resetRun(opts) {
     runCursor = 0;
+    runTypeOrder = ORDERED_TYPE_IDS.slice();
+    if (opts && opts.shuffle) shuffleInPlace(runTypeOrder);
   }
 
   /**
-   * 默认按 ORDERED_TYPE_IDS 顺序出下一题（检验卷）；opts.typeId 可指定单型。
+   * 按下局型序出下一题；opts.typeId 可指定单型。
    * 超过 20 题后从头循环（管理端一页固定 20，一般不触发）。
    */
   function generateQuestion(opts) {
@@ -1016,7 +1024,7 @@
     if (opts && opts.typeId) {
       typeId = opts.typeId;
     } else {
-      typeId = ORDERED_TYPE_IDS[runCursor % RUN_SIZE];
+      typeId = runTypeOrder[runCursor % RUN_SIZE];
       runCursor += 1;
     }
     return generateByType(typeId);
@@ -1024,7 +1032,7 @@
 
   /** 一整轮检验题：20 型各 1，固定顺序 */
   function buildInspectionRun() {
-    resetRun();
+    resetRun({ shuffle: false });
     var run = [];
     var i;
     for (i = 0; i < RUN_SIZE; i += 1) {

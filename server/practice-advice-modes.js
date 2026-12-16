@@ -1,5 +1,6 @@
 /**
  * 多模式入队：年级先验、槽位预算、模式元数据（供 practice-advice.js）。
+ * modeCurriculumPrior 为无管理端配置时的硬编码回退；有 curriculum settings 时以配置为准。
  */
 /** 简→难；质数合数并入因倍 Y0（五年级起），不再单独占特殊序；拆括号末位 */
 var SPECIAL_ORDER = ["perfectSquare", "divisibility", "factorsMultiples", "expandBrackets"];

@@ -507,6 +507,10 @@ const os = require("os");
 const DATA_DIR = process.env.DATA_DIR || path.join(os.homedir(), ".jarvis-math-lab", "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
+const CurriculumSettings = require("../docs/shared/curriculum-settings");
+function readCurriculumSettingsFile() {
+  return CurriculumSettings.normalize(readJson(SETTINGS_FILE, {}));
+}
 const I18N_FILE = path.join(DATA_DIR, "i18n.json");
 const RUNS_FILE = path.join(DATA_DIR, "runs.json");
 const COHORT_LEVEL_STATS_FILE = path.join(DATA_DIR, "cohort-level-stats.json");
@@ -1368,6 +1372,7 @@ function computePracticePlanForUsername(username, opts) {
       resetIncomplete: opts.resetIncomplete === true,
       snapshot: snapshot,
       wrongbookSessionDone: opts.wrongbookSessionDone === true,
+      settings: readCurriculumSettingsFile(),
     });
     // 统计页已算出的预估全通 → 回写概览索引，避免概览列空着
     const estSec =
@@ -1779,8 +1784,8 @@ function computeHeatmapL16PassedFromRuns(runs) {
   );
 }
 
-/** 训练内容天花板 index（L18 已上线=17；与 JmlArithmetic.CONTENT_MAX_INDEX 同步） */
-const TRAINING_CONTENT_MAX_INDEX = 17;
+/** 训练内容天花板 index（L19 已上线=18；与 JmlArithmetic.CONTENT_MAX_INDEX 同步） */
+const TRAINING_CONTENT_MAX_INDEX = 18;
 /** unlockedMax 可记到 L20 全通位 */
 const TRAINING_UNLOCK_CAP = SURVIVAL_UNLOCK_L16_INDEX + 5; // 15+5=20
 
@@ -3720,6 +3725,7 @@ function recommendTrainingLevelForUser(username, user, runs, heatPayloadOpt) {
       primeCleared: !!(user && user.primeCompositeCleared === true),
       primeFromIndex: true,
       nowTs,
+      settings: readCurriculumSettingsFile(),
     });
   } catch (ePick) {
     console.warn("[recommendTrainingLevel]", ePick && ePick.message ? ePick.message : ePick);
@@ -5674,13 +5680,12 @@ app.delete("/api/admin/users/:username", async (req, res) => {
   res.json(result);
 });
 
-// ========== 管理员：获取练习设置 ==========
+// ========== 管理员：获取练习设置（年级/说明） ==========
 app.get("/api/admin/settings", (req, res) => {
   if (!checkAdminPin(req)) {
     return res.status(403).json({ ok: false, error: "需要管理员口令" });
   }
-  const data = readJson(SETTINGS_FILE, { levels: [] });
-  res.json({ ok: true, settings: data });
+  res.json({ ok: true, settings: readCurriculumSettingsFile() });
 });
 
 // ========== 管理员：保存练习设置 ==========
@@ -5688,12 +5693,17 @@ app.put("/api/admin/settings", (req, res) => {
   if (!checkAdminPin(req)) {
     return res.status(403).json({ ok: false, error: "需要管理员口令" });
   }
-  const { levels } = req.body || {};
-  if (!Array.isArray(levels)) {
+  const body = req.body || {};
+  if (!body.curriculum && !Array.isArray(body.levels)) {
     return res.json({ ok: false, error: "无效的配置格式" });
   }
-  writeJson(SETTINGS_FILE, { levels });
-  res.json({ ok: true });
+  const normalized = CurriculumSettings.normalize(body);
+  writeJson(SETTINGS_FILE, {
+    schemaVersion: normalized.schemaVersion,
+    curriculum: normalized.curriculum,
+    levels: normalized.levels,
+  });
+  res.json({ ok: true, settings: normalized });
 });
 
 // ========== 管理员：多语言文案 ==========
@@ -5749,10 +5759,9 @@ app.post("/api/admin/pin/reset", (req, res) => {
   res.json({ ok: true });
 });
 
-// ========== 获取练习设置（学员端也需要，用于难度配置） ==========
+// ========== 获取练习设置（学员端：关卡说明 / 年级元数据） ==========
 app.get("/api/settings", (req, res) => {
-  const data = readJson(SETTINGS_FILE, { levels: [] });
-  res.json({ ok: true, settings: data });
+  res.json({ ok: true, settings: readCurriculumSettingsFile() });
 });
 
 // ========== 学员端：获取多语言文案（公开） ==========
@@ -7343,7 +7352,14 @@ app.post("/api/admin/restore", express.json({ limit: "50mb" }), (req, res) => {
     }
     if (body.settings) {
       const s = body.settings;
-      writeJson(SETTINGS_FILE, s.levels && Array.isArray(s.levels) ? s : { levels: Array.isArray(s) ? s : [] });
+      const normalized = CurriculumSettings.normalize(
+        s && typeof s === "object" ? s : { levels: Array.isArray(s) ? s : [] }
+      );
+      writeJson(SETTINGS_FILE, {
+        schemaVersion: normalized.schemaVersion,
+        curriculum: normalized.curriculum,
+        levels: normalized.levels,
+      });
       restored.push("settings");
     }
     if (body.adminMeta && typeof body.adminMeta === "object") {

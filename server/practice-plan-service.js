@@ -191,6 +191,7 @@ function computePracticePlanForUser(opts) {
     snapshot: snapshot,
     wrongbookSessionDone: opts.wrongbookSessionDone === true,
     nowTs: opts.nowTs != null ? Number(opts.nowTs) : Date.now(),
+    settings: opts.settings != null ? opts.settings : undefined,
   });
 
   if (store && username && advice.plan && opts.snapshot !== true) {

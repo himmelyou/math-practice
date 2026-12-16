@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Number Sense Lab</title>
   <script src="config.js?v=43"></script>
-  <script src="shared/app-version.js?v=156"></script>
+  <script src="shared/app-version.js?v=158"></script>
   <style>
     :root {
       --bg: #e6f3ff;
@@ -6013,8 +6013,8 @@
   <script src="stats-heatmap-browser.js?v=80"></script>
   <script src="stats-aggregate-browser.js?v=55"></script>
   <script src="stats-chart-browser.js?v=60"></script>
-  <script src="shared/clever-brackets-questions.js?v=10"></script>
-  <script src="shared/arithmetic-questions.js?v=53"></script>
+  <script src="shared/clever-brackets-questions.js?v=11"></script>
+  <script src="shared/arithmetic-questions.js?v=54"></script>
   <script src="shared/expand-brackets-questions.js?v=49"></script>
   <script src="shared/soft-keyboard.js?v=43"></script>
   <script src="shared/answer-input.js?v=41"></script>
@@ -6144,8 +6144,8 @@
       { upgradeAccuracy: 0.95 }, // L15
       { upgradeAccuracy: 0.95 }, // L16
       { upgradeAccuracy: 0.95 }, // L17（隐藏训练档）
-      { upgradeAccuracy: 0.95 }, // L18（隐藏训练档；已推天花板）
-      { upgradeAccuracy: 0.95 }, // L19（出题已有；学员天花板未推）
+      { upgradeAccuracy: 0.95 }, // L18（隐藏训练档）
+      { upgradeAccuracy: 0.95 }, // L19（巧算括号；已推天花板）
     ];
 
     // ===== 后台访问口令与登录状态（仅前端保护，防止普通学生误进）=====
@@ -6240,12 +6240,24 @@
       "Four operations without parentheses",
       "Four operations with parentheses",
       "Up to four-digit addition and subtraction",
+      "Three-digit ×2/5/25/125 shortcuts",
+      "Clever brackets / distributive shortcuts",
     ];
 
     function getLevelDescText(idx) {
       const set = loadCustomSettings();
-      const row = set.levels && set.levels[idx] ? set.levels[idx] : null;
       const isEn = currentLang === "en";
+      const arithRows =
+        set.curriculum && Array.isArray(set.curriculum.arithmetic)
+          ? set.curriculum.arithmetic
+          : null;
+      const row = arithRows
+        ? arithRows.find(function (r) {
+            return r && Math.floor(Number(r.levelIndex)) === Math.floor(Number(idx));
+          }) || arithRows[idx]
+        : set.levels && set.levels[idx]
+          ? set.levels[idx]
+          : null;
       if (row) {
         if (isEn) {
           const en = typeof row.descEn === "string" ? row.descEn.trim() : "";
@@ -6309,7 +6321,7 @@
      * 四则关卡分层（与 JmlArithmetic 一致）：
      * - 公开档 0–15（L16）：闯关/生存封顶
      * - 隐藏档 16–19（L17–L20）：仅训练解锁；内容未上线时不可选、不提示解锁
-     * - CONTENT_MAX：当前=17（L18 可玩）；L19 出题已接入管理端，推学员时改为 18
+     * - CONTENT_MAX：当前=18（L19 可玩）；L20 仍未上线
      */
     const TRAINING_PUBLIC_MAX =
       (window.JmlArithmetic && window.JmlArithmetic.PUBLIC_MAX_INDEX != null)

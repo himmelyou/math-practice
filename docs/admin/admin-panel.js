@@ -1,62 +1,25 @@
 /**
- * 后台管理：账号 / 等级 / 头像 / 备份（调用 server/server.js 的 /api/admin/*）
+ * 后台管理：账号 / 年级设置 / 头像 / 备份（调用 server/server.js 的 /api/admin/*）
  * 迁入自小程序版管理端，按当前 H5 后端接口做了适配。
  */
 (function () {
-  var LEVEL_NAMES = [
-    '第 1 级 · 一位数加法入门',
-    '第 2 级 · 一位数加法进阶',
-    '第 3 级 · 一位数加减混合',
-    '第 4 级 · 两位数加减基础',
-    '第 5 级 · 两位数加一位数/整十数',
-    '第 6 级 · 两位数减一位数/整十数',
-    '第 7 级 · 两位数加两位数（进位）',
-    '第 8 级 · 两位数减两位数（退位）',
-    '第 9 级 · 两位数加减混合',
-    '第 10 级 · 乘法口诀基础',
-    '第 11 级 · 两位除一位整除',
-    '第 12 级 · 两位数加两位数（结果超100）',
-    '第 13 级 · 两位乘一位',
-    '第 14 级 · 两位乘一位的逆运算',
-    '第 15 级 · 不带括号的四则运算',
-    '第 16 级 · 带括号的四则运算',
-  ];
+  var Cur = window.JmlCurriculumSettings || null;
 
   /** 管理端年级下拉：0=学前，1–12 为年级，13=成人 */
-  var GRADE_OPTIONS = [{ value: 0, label: '学前' }];
-  for (var _g = 1; _g <= 12; _g++) {
-    GRADE_OPTIONS.push({ value: _g, label: String(_g) });
-  }
-  GRADE_OPTIONS.push({ value: 13, label: '成人' });
-
-  var LEVEL_DESC_ZH = LEVEL_NAMES.map(function (n) {
-    return String(n || '').replace(/^第\s*\d+\s*级\s*·\s*/, '').trim();
-  });
-
-  var LEVEL_DESC_EN = [
-    'Single-digit addition intro',
-    'Single-digit addition with carrying',
-    'Single-digit mixed addition and subtraction',
-    'Two-digit addition and subtraction basics',
-    'Two-digit plus one-digit or tens',
-    'Two-digit minus one-digit or tens',
-    'Two-digit plus two-digit (with carrying)',
-    'Two-digit minus two-digit (with borrowing)',
-    'Two-digit mixed addition and subtraction',
-    'Multiplication table basics',
-    'Two-digit divided by one-digit (exact)',
-    'Two-digit plus two-digit (sum over 100)',
-    'Two-digit times one-digit',
-    'Inverse of two-digit times one-digit',
-    'Four operations without parentheses',
-    'Four operations with parentheses',
-  ];
+  var GRADE_OPTIONS =
+    (Cur && Cur.GRADE_OPTIONS) ||
+    (function () {
+      var arr = [{ value: 0, label: '学前' }];
+      for (var _g = 1; _g <= 12; _g++) arr.push({ value: _g, label: String(_g) });
+      arr.push({ value: 13, label: '成人' });
+      return arr;
+    })();
 
   var state = {
     users: [],
     sortKey: 'lastGameTs',
     sortDir: -1,
-    levels: null,
+    curriculum: null,
     avatars: [],
     selectedAvatarId: '',
     avatarDragFrom: -1,
@@ -925,98 +888,163 @@
     );
   }
 
-  function renderLevelsTable(levels) {
-    var tbody = document.getElementById('jml-levels-tbody');
-    if (!tbody) return;
-    tbody.innerHTML = '';
-    (levels || []).forEach(function (row, i) {
-      var tr = document.createElement('tr');
-      function td(el) {
-        var cell = document.createElement('td');
-        if (typeof el === 'string') {
-          cell.textContent = el;
-        } else {
-          cell.appendChild(el);
-        }
-        tr.appendChild(cell);
-      }
-      td('L' + (i + 1));
-      function descInput(val, k) {
-        var inp = document.createElement('input');
-        inp.type = 'text';
-        inp.value = val != null ? String(val) : '';
-        inp.setAttribute('data-k', k);
-        inp.style.width = '100%';
-        return inp;
-      }
-      td(descInput(row.descZhHant, 'descZhHant'));
-      td(descInput(row.descEn, 'descEn'));
+  function gradeSelect(selected) {
+    var sel = document.createElement('select');
+    sel.className = 'jml-sync-grade';
+    sel.setAttribute('data-k', 'syncGrade');
+    GRADE_OPTIONS.forEach(function (opt) {
+      var o = document.createElement('option');
+      o.value = String(opt.value);
+      o.textContent = opt.label;
+      if (Number(selected) === opt.value) o.selected = true;
+      sel.appendChild(o);
+    });
+    return sel;
+  }
 
-      function numInput(val, k) {
-        var inp = document.createElement('input');
-        inp.type = 'number';
-        inp.value = String(val != null ? val : '');
-        inp.setAttribute('data-k', k);
-        return inp;
-      }
-      td(numInput(Math.round((row.upgradeAccuracy || 0) * 100), 'upgradeAccuracy'));
-      tbody.appendChild(tr);
+  function renderCurriculum(curriculum) {
+    var root = document.getElementById('jml-curriculum-root');
+    if (!root || !Cur) return;
+    root.innerHTML = '';
+    var meta = Cur.MODE_META_UI || [];
+    meta.forEach(function (m) {
+      var fold = document.createElement('details');
+      fold.className = 'jml-curriculum-fold';
+      fold.setAttribute('data-mode', m.id);
+      if (m.open) fold.open = true;
+      var sum = document.createElement('summary');
+      var rows = (curriculum && curriculum[m.id]) || [];
+      sum.textContent = m.label + '（' + rows.length + '）';
+      fold.appendChild(sum);
+
+      var wrap = document.createElement('div');
+      wrap.className = 'jml-table-wrap';
+      var table = document.createElement('table');
+      table.className = 'jml-level-table';
+      table.innerHTML =
+        '<thead><tr>' +
+        '<th class="jml-col-rank">关卡</th>' +
+        '<th class="jml-col-desc">说明（繁體中文）</th>' +
+        '<th class="jml-col-desc-en">Description (English)</th>' +
+        '<th>同步年级</th>' +
+        '<th>进度外</th>' +
+        '</tr></thead>';
+      var tbody = document.createElement('tbody');
+      rows.forEach(function (row) {
+        var tr = document.createElement('tr');
+        tr.setAttribute('data-level-index', String(row.levelIndex));
+        function td(el) {
+          var cell = document.createElement('td');
+          if (typeof el === 'string') cell.textContent = el;
+          else cell.appendChild(el);
+          tr.appendChild(cell);
+        }
+        td(row.code || String(row.levelIndex));
+        var zh = document.createElement('input');
+        zh.type = 'text';
+        zh.value = row.descZhHant || '';
+        zh.setAttribute('data-k', 'descZhHant');
+        td(zh);
+        var en = document.createElement('input');
+        en.type = 'text';
+        en.value = row.descEn || '';
+        en.setAttribute('data-k', 'descEn');
+        td(en);
+        td(gradeSelect(row.syncGrade));
+        var cbWrap = document.createElement('label');
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'jml-out-of-path';
+        cb.setAttribute('data-k', 'outOfPath');
+        cb.checked = !!row.outOfPath;
+        cbWrap.appendChild(cb);
+        td(cbWrap);
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      fold.appendChild(wrap);
+      root.appendChild(fold);
     });
   }
 
-  function normalizeLevelsFromServer(levels) {
-    var arr = Array.isArray(levels) ? levels : [];
-    return Array.from({ length: 16 }, function (_, i) {
-      var src = arr[i] || {};
-      var legacyDesc = typeof src.desc === 'string' ? src.desc.trim() : '';
-      var descZh =
-        typeof src.descZhHant === 'string' && src.descZhHant.trim()
-          ? src.descZhHant.trim()
-          : legacyDesc || LEVEL_DESC_ZH[i] || '';
-      var descEn =
-        typeof src.descEn === 'string' && src.descEn.trim()
-          ? src.descEn.trim()
-          : LEVEL_DESC_EN[i] || '';
-      return {
-        descZhHant: descZh,
-        descEn: descEn,
-        upgradeAccuracy: Number.isFinite(Number(src.upgradeAccuracy)) ? Number(src.upgradeAccuracy) : 0.95,
-      };
+  function collectCurriculumFromDom() {
+    if (!Cur) return null;
+    var root = document.getElementById('jml-curriculum-root');
+    if (!root) return null;
+    var curriculum = {};
+    (Cur.MODE_META_UI || []).forEach(function (m) {
+      var fold = root.querySelector('details[data-mode="' + m.id + '"]');
+      var defs = (Cur.DEFAULT_CURRICULUM && Cur.DEFAULT_CURRICULUM[m.id]) || [];
+      var list = [];
+      if (fold) {
+        Array.prototype.forEach.call(fold.querySelectorAll('tbody tr'), function (tr, i) {
+          var def = defs[i] || {};
+          var levelIndex =
+            tr.getAttribute('data-level-index') != null
+              ? Number(tr.getAttribute('data-level-index'))
+              : def.levelIndex;
+          var out = {
+            code: def.code || '',
+            levelIndex: levelIndex,
+            syncGrade: def.syncGrade != null ? def.syncGrade : 0,
+            outOfPath: false,
+            descZhHant: '',
+            descEn: '',
+          };
+          Array.prototype.forEach.call(tr.querySelectorAll('[data-k]'), function (el) {
+            var k = el.getAttribute('data-k');
+            if (k === 'descZhHant' || k === 'descEn') out[k] = String(el.value || '').trim();
+            if (k === 'syncGrade') out.syncGrade = Math.floor(Number(el.value) || 0);
+            if (k === 'outOfPath') out.outOfPath = !!el.checked;
+          });
+          list.push(out);
+        });
+      }
+      curriculum[m.id] = list;
     });
+    return curriculum;
   }
 
   async function loadLevels() {
-    setStatus('加载等级设置中…', '');
+    setStatus('加载年级设置中…', '');
     try {
       var data = await apiFetch('/api/admin/settings', { method: 'GET' });
-      var levels = normalizeLevelsFromServer(data.settings && data.settings.levels);
-      state.levels = levels;
-      renderLevelsTable(levels);
-      setStatus('等级设置已加载', 'ok');
+      var normalized = Cur ? Cur.normalize(data.settings || {}) : { curriculum: {} };
+      state.curriculum = normalized.curriculum;
+      renderCurriculum(state.curriculum);
+      setStatus('年级设置已加载', 'ok');
     } catch (e) {
       setStatus(e.message || '加载失败', 'err');
     }
   }
 
+  function resetLevelsToDefaults() {
+    if (!Cur) {
+      setStatus('缺少 curriculum-settings', 'err');
+      return;
+    }
+    state.curriculum = Cur.defaultCurriculum();
+    renderCurriculum(state.curriculum);
+    setStatus('已恢复内置默认（未保存）', 'ok');
+  }
+
   async function saveLevels() {
-    var tbody = document.getElementById('jml-levels-tbody');
-    if (!tbody) return;
-    var rows = Array.from(tbody.querySelectorAll('tr'));
-    var levels = rows.map(function (tr, i) {
-      var inputs = tr.querySelectorAll('input[data-k]');
-      var out = normalizeLevelsFromServer([])[i];
-      inputs.forEach(function (inp) {
-        var k = inp.getAttribute('data-k');
-        var v = inp.value;
-        if (k === 'descZhHant') out.descZhHant = String(v || '').trim();
-        if (k === 'descEn') out.descEn = String(v || '').trim();
-        if (k === 'upgradeAccuracy') out.upgradeAccuracy = Math.max(0, Math.min(1, (Number(v) || 0) / 100));
-      });
-      return out;
-    });
+    if (!Cur) {
+      setStatus('缺少 curriculum-settings', 'err');
+      return;
+    }
+    var curriculum = collectCurriculumFromDom();
+    if (!curriculum) return;
     setStatus('保存中…', '');
     try {
-      await apiFetch('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ levels: levels }) });
+      var data = await apiFetch('/api/admin/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ curriculum: curriculum }),
+      });
+      var normalized = Cur.normalize((data && data.settings) || { curriculum: curriculum });
+      state.curriculum = normalized.curriculum;
+      renderCurriculum(state.curriculum);
       setStatus('已保存', 'ok');
     } catch (e) {
       setStatus(e.message || '保存失败', 'err');
@@ -1927,7 +1955,7 @@
     var saveLevelsBtn = document.getElementById('jml-btn-save-levels');
     if (saveLevelsBtn) saveLevelsBtn.addEventListener('click', saveLevels);
     var resetLevelsBtn = document.getElementById('jml-btn-reset-levels');
-    if (resetLevelsBtn) resetLevelsBtn.addEventListener('click', loadLevels);
+    if (resetLevelsBtn) resetLevelsBtn.addEventListener('click', resetLevelsToDefaults);
 
     var avatarInitBtn = document.getElementById('jml-btn-avatar-init');
     if (avatarInitBtn) avatarInitBtn.addEventListener('click', confirmInitAvatarsFromProfile);
