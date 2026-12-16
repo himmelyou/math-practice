@@ -292,16 +292,15 @@
     });
   }
 
+  /** A5–A8：复用底型全槽（可去括号后再凑整）；不仅锁「括号内先算」 */
   function genA5() {
-    return fromA(function () {
-      return genA4("b+c");
-    }, "A5", function (a, b, c) {
+    return fromA(genA4, "A5", function (a, b, c) {
       return a + " + (" + b + " + " + c + ") = ?";
     });
   }
   function genA6() {
-    return tryN(80, function () {
-      var q = genA3("b-c");
+    return tryN(100, function () {
+      var q = genA3();
       if (!q || !q.nums) return null;
       var a = q.nums[0];
       var b = q.nums[1];
@@ -315,17 +314,23 @@
     });
   }
   function genA7() {
-    return fromA(function () {
-      return genA1("b+c");
-    }, "A7", function (a, b, c) {
+    return fromA(genA1, "A7", function (a, b, c) {
       return a + " − (" + b + " + " + c + ") = ?";
     });
   }
   function genA8() {
-    return fromA(function () {
-      return genA2("b-c");
-    }, "A8", function (a, b, c) {
-      return a + " − (" + b + " − " + c + ") = ?";
+    return tryN(100, function () {
+      var q = genA2();
+      if (!q || !q.nums) return null;
+      var a = q.nums[0];
+      var b = q.nums[1];
+      var c = q.nums[2];
+      if (b <= c) return null;
+      return pack("A8", a + " − (" + b + " − " + c + ") = ?", q.answer, {
+        slot: q.slot,
+        S: q.S,
+        nums: [a, b, c],
+      });
     });
   }
 
@@ -523,32 +528,43 @@
     });
   }
 
+  /** M5–M8：复用底型全槽；题面括号内运算须整除/合法 */
   function genM5() {
-    return fromM(function () {
-      return genM4("b*c");
-    }, "M5", function (a, b, c) {
+    return fromM(genM4, "M5", function (a, b, c) {
       return a + " × (" + b + " × " + c + ") = ?";
     });
   }
   function genM6() {
-    return fromM(function () {
-      return genM3("b/c");
-    }, "M6", function (a, b, c) {
-      return a + " × (" + b + " ÷ " + c + ") = ?";
+    return tryN(100, function () {
+      var q = genM3();
+      if (!q || !q.nums) return null;
+      var a = q.nums[0];
+      var b = q.nums[1];
+      var c = q.nums[2];
+      if (b % c !== 0) return null;
+      return pack("M6", a + " × (" + b + " ÷ " + c + ") = ?", q.answer, {
+        slot: q.slot,
+        nums: [a, b, c],
+      });
     });
   }
   function genM7() {
-    return fromM(function () {
-      return genM1("b*c");
-    }, "M7", function (a, b, c) {
+    return fromM(genM1, "M7", function (a, b, c) {
       return a + " ÷ (" + b + " × " + c + ") = ?";
     });
   }
   function genM8() {
-    return fromM(function () {
-      return genM2("b/c");
-    }, "M8", function (a, b, c) {
-      return a + " ÷ (" + b + " ÷ " + c + ") = ?";
+    return tryN(100, function () {
+      var q = genM2();
+      if (!q || !q.nums) return null;
+      var a = q.nums[0];
+      var b = q.nums[1];
+      var c = q.nums[2];
+      if (b % c !== 0) return null;
+      return pack("M8", a + " ÷ (" + b + " ÷ " + c + ") = ?", q.answer, {
+        slot: q.slot,
+        nums: [a, b, c],
+      });
     });
   }
 
