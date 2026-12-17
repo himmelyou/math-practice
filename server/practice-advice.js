@@ -1,5 +1,7 @@
 /**
- * 练习建议 v0.61：全模式补空洞——同梯子更高关已有热图数据、更低关无数据时，
+ * 练习建议 v0.62：四则硬留不熟练/黄橙只数已学·同步（判定条件不变；超前不抬硬留）。
+ * 冲榜「L1–L16 无黄橙」仍看公开全档。
+ * v0.61：全模式补空洞——同梯子更高关已有热图数据、更低关无数据时，
  * 在黄橙前先排最小空档（成功线同开新：1 局或 20 题激活）。无缺口不触发。
  * v0.60：队列档位 tier 与成功线分离；绿补前插闯关只认 tier=fill（修偏慢黄被当成绿补）。
  * v0.59：拆括号进特殊序末位；同步年级 L1=4/L2=5/L3=6/L4=L5=7；≤3 暂不。
@@ -28,7 +30,7 @@
  * v0.35：四则未流畅先占座。v0.34：成功线冻结。
  */
 (function (root) {
-  var RULE_VERSION = "0.61-provisional";
+  var RULE_VERSION = "0.62-provisional";
   /** 旧质数合数局：掌握 50 题 ×5 分，与成就 isPrimeCompositeRunCompleted 同口径 */
   var PRIME_CLEAR_SCORE = 250;
   var Modes = null;
@@ -968,23 +970,39 @@
     return row.p != null && Number.isFinite(Number(row.p));
   }
 
-  /** 不熟练：无数据 / 准<95% / +1sd 过慢（与概览未 fluent 同）。只计公开档 L1–L16。 */
-  function arithUnfluentCount(rows) {
+  /**
+   * 不熟练：无数据 / 准<95% / +1sd 过慢（与概览未 fluent 同）。
+   * opts.schoolOnly：只数已学/同步（硬留用）；默认公开档 L1–L16（隐藏 L17+ 不计）。
+   */
+  function arithUnfluentCount(rows, opts) {
+    var schoolOnly = !!(opts && opts.schoolOnly);
     var n = 0;
     var list = rows || [];
     for (var i = 0; i < ARITH_PUBLIC_LEVEL_COUNT; i += 1) {
       var r = list[i];
+      if (schoolOnly) {
+        if (!r || r.blocked || !inSchoolPrior(r.prior)) continue;
+        if (r.fluent !== true) n += 1;
+        continue;
+      }
       if (!r || r.fluent !== true) n += 1;
     }
     return n;
   }
 
-  /** 黄橙：无数据，或热图黄/橙（准不够，或 timePct≥50 / 过慢）。含「准够但仍偏慢」的黄档。只计公开档 L1–L16。 */
-  function arithYellowOrangeCount(rows) {
+  /**
+   * 黄橙：无数据，或热图黄/橙（准不够，或 timePct≥50 / 过慢）。含「准够但仍偏慢」的黄档。
+   * opts.schoolOnly：只数已学/同步（硬留用）；默认公开档 L1–L16（冲榜等仍看全档）。
+   */
+  function arithYellowOrangeCount(rows, opts) {
+    var schoolOnly = !!(opts && opts.schoolOnly);
     var n = 0;
     var list = rows || [];
     for (var i = 0; i < ARITH_PUBLIC_LEVEL_COUNT; i += 1) {
       var r = list[i];
+      if (schoolOnly) {
+        if (!r || r.blocked || !inSchoolPrior(r.prior)) continue;
+      }
       if (!r || r.stage === "no_data") {
         n += 1;
         continue;
@@ -999,12 +1017,13 @@
   /**
    * 四则硬留格数（含错题/闯关/四则训练）。
    * 未全开热图 → 5；已全开：max(不熟练, 黄橙≥3 ? 3 : 黄橙)，全绿 → 0。
-   * 熟练度只看公开档；隐藏 L17+ 不抬硬留。
+   * v0.62：不熟练/黄橙只数已学·同步；超前不抬硬留。隐藏 L17+ 不抬硬留。
    */
   function arithSlotReserve(rows) {
     if (!arithHeatmapFullyUnlocked(rows)) return INCOMPLETE_SIZE;
-    var unfluent = arithUnfluentCount(rows);
-    var yellowOrange = arithYellowOrangeCount(rows);
+    var scope = { schoolOnly: true };
+    var unfluent = arithUnfluentCount(rows, scope);
+    var yellowOrange = arithYellowOrangeCount(rows, scope);
     var floor =
       yellowOrange >= 3 ? Math.max(unfluent, 3) : Math.max(unfluent, yellowOrange);
     return Math.min(INCOMPLETE_SIZE, Math.max(0, floor));
@@ -3113,8 +3132,8 @@
       modePacks: modePacks,
       slotBudget: resolveSlotBudget(opts.grade, rows),
       arithFullyUnlocked: arithHeatmapFullyUnlocked(rows),
-      arithUnfluent: arithUnfluentCount(rows),
-      arithYellowOrange: arithYellowOrangeCount(rows),
+      arithUnfluent: arithUnfluentCount(rows, { schoolOnly: true }),
+      arithYellowOrange: arithYellowOrangeCount(rows, { schoolOnly: true }),
       arithReserve: arithSlotReserve(rows),
     };
   }
@@ -3166,7 +3185,7 @@
         "+分位×" +
         HOLE_SPEED_WEIGHT +
         "（v0.54；准×5 分位×2；因倍 Y0=质数 rem+1；顶台 L13–L16 rem=0；L17+ 负）",
-      "Q14 已激活校内均流畅（准≥95%且未过慢，与模式梯子同）才开一档已学/同步空关；其后可排超前里已有数据的黄橙；空关不开；多模式同此。偏慢黄档不挡开新。v0.61：同梯子更高关有数据、更低关无数据 → 补空洞压在黄橙前（成功线同开新）。四则未流畅关先占座（与概览 fluent 相同），其它模式只坐剩余格。质数合数=因倍 Y0（五年级起；不挡四年级推 Y1+）。Q17 错题≥30；L1–L16 全激活后才考虑其它模式；生存不进；拆括号进特殊序末位（同步年级 L1=4/L2=5/L3=6/L4=L5=7；≤3 暂不）。v0.55：特殊/小数仅当仍有校内黄橙或可开新才年级硬留；绿补跨模式比 fillerScore",
+      "Q14 已激活校内均流畅（准≥95%且未过慢，与模式梯子同）才开一档已学/同步空关；其后可排超前里已有数据的黄橙；空关不开；多模式同此。偏慢黄档不挡开新。v0.61：同梯子更高关有数据、更低关无数据 → 补空洞压在黄橙前（成功线同开新）。v0.62：四则硬留不熟练/黄橙只数已学·同步（超前不抬硬留；冲榜仍看 L1–L16）。其它模式只坐剩余格。质数合数=因倍 Y0（五年级起；不挡四年级推 Y1+）。Q17 错题≥30；L1–L16 全激活后才考虑其它模式；生存不进；拆括号进特殊序末位（同步年级 L1=4/L2=5/L3=6/L4=L5=7；≤3 暂不）。v0.55：特殊/小数仅当仍有校内黄橙或可开新才年级硬留；绿补跨模式比 fillerScore",
       "Q15 已通关（平台型与底板型相同）：热图预估全通≤纪录×" +
         SCAN_CLEAR_IMPROVE +
         " 且 L1–L16 无黄橙才再排冲榜闯关（每关10题均速×" +
@@ -3486,6 +3505,7 @@
     canScheduleAheadHoles: canScheduleAheadHoles,
     aheadHoleEligible: aheadHoleEligible,
     arithUnfluentCount: arithUnfluentCount,
+    arithYellowOrangeCount: arithYellowOrangeCount,
     resolveLevelBestIndex: resolveLevelBestIndex,
     foundationGreenThroughBest: foundationGreenThroughBest,
     resolveScanTarget: resolveScanTarget,
