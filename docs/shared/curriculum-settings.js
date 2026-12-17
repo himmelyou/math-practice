@@ -40,8 +40,8 @@
   }
 
   /**
-   * 预填：与旧 curriculumPrior / modeCurriculumPrior 对齐的同步年级。
-   * 平方 L2–L4：旧逻辑任务侧永不作同步课 → 进度外。
+   * 预填：与线上管理端 settings 对齐的同步年级 / 进度外（缺覆盖时兜底）。
+   * 权威仍以磁盘/管理端为准；「恢复默认」回此表。
    */
   var DEFAULT_CURRICULUM = {
     arithmetic: [
@@ -59,11 +59,11 @@
       row("L12", 11, 2, false, "两位数加两位数（结果超100）", "Two-digit plus two-digit (sum over 100)"),
       row("L13", 12, 3, false, "两位乘一位", "Two-digit times one-digit"),
       row("L14", 13, 3, false, "两位乘一位的逆运算", "Inverse of two-digit times one-digit"),
-      row("L15", 14, 4, false, "不带括号的四则运算", "Four operations without parentheses"),
-      row("L16", 15, 4, false, "带括号的四则运算", "Four operations with parentheses"),
+      row("L15", 14, 3, false, "不带括号的四则运算", "Four operations without parentheses"),
+      row("L16", 15, 3, false, "带括号的四则运算", "Four operations with parentheses"),
       row("L17", 16, 4, false, "最高四位数加减", "Up to four-digit addition and subtraction"),
       row("L18", 17, 4, false, "三位数 ×2/5/25/125", "Three-digit ×2/5/25/125 shortcuts"),
-      row("L19", 18, 5, false, "巧算括号", "Clever brackets / distributive shortcuts"),
+      row("L19", 18, 4, false, "巧算括号", "Clever brackets / distributive shortcuts"),
     ],
     decimal: [
       row("D1", 0, 3, false, "一位小数与整数混合加减", "1-decimal mixed with integers"),
@@ -74,25 +74,25 @@
       row("D6", 5, 5, false, "小数乘除小数", "Decimal ×÷ decimal"),
     ],
     perfectSquare: [
-      row("L1", 0, 2, false, "2～11 的平方", "Squares 2–11"),
-      row("L2", 1, 2, true, "2～20 的平方", "Squares 2–20"),
-      row("L3", 2, 2, true, "2～30 的平方", "Squares 2–30"),
-      row("L4", 3, 2, true, "2/3/5 质因数的幂", "Powers of 2/3/5 prime factors"),
+      row("L1", 0, 3, false, "2～11 的平方", "Squares 2–11"),
+      row("L2", 1, 4, true, "2～20 的平方", "Squares 2–20"),
+      row("L3", 2, 5, true, "2～30 的平方", "Squares 2–30"),
+      row("L4", 3, 4, false, "2/3/5 质因数的幂", "Powers of 2/3/5 prime factors"),
     ],
     divisibility: [
       row("Z1", 0, 3, false, "2 与 5 的整除", "Divisible by 2 and 5"),
       row("Z2", 1, 3, false, "3 与 9 的整除", "Divisible by 3 and 9"),
-      row("Z3", 2, 3, false, "4 与 8 的整除", "Divisible by 4 and 8"),
+      row("Z3", 2, 4, false, "4 与 8 的整除", "Divisible by 4 and 8"),
       row("Z4", 3, 4, false, "6 与 12 的整除", "Divisible by 6 and 12"),
     ],
     factorsMultiples: [
-      row("Y0", -1, 5, false, "质数合数", "Primes and composites"),
-      row("Y1", 0, 3, false, "因数分解填空", "Factor fill-in"),
-      row("Y2", 1, 3, false, "倍乘填空", "Multiple fill-in"),
-      row("Y3", 2, 3, false, "最大公因数 · 入门", "GCF · intro"),
-      row("Y4", 3, 3, false, "最小公倍数 · 入门", "LCM · intro"),
-      row("Y5", 4, 4, false, "最大公因数 · 进阶", "GCF · advanced"),
-      row("Y6", 5, 4, false, "最小公倍数 · 进阶", "LCM · advanced"),
+      row("Y0", -1, 4, false, "质数合数", "Primes and composites"),
+      row("Y1", 0, 4, false, "因数分解填空", "Factor fill-in"),
+      row("Y2", 1, 4, false, "倍乘填空", "Multiple fill-in"),
+      row("Y3", 2, 4, false, "最大公因数 · 入门", "GCF · intro"),
+      row("Y4", 3, 4, false, "最小公倍数 · 入门", "LCM · intro"),
+      row("Y5", 4, 5, false, "最大公因数 · 进阶", "GCF · advanced"),
+      row("Y6", 5, 5, false, "最小公倍数 · 进阶", "LCM · advanced"),
     ],
     expandBrackets: [
       row("L1", 0, 4, false, "一层括号（整数）", "One-layer brackets (integers)"),
