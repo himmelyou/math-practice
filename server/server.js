@@ -1145,6 +1145,44 @@ function getNormalizedUserRunsSorted(username) {
     .sort((a, b) => (b.ts || 0) - (a.ts || 0));
 }
 
+/** 管理端挑战记录分页：已按 ts 降序的 runs → 切片 + 各 mode 计数；limit 缺省=整页返回 */
+function pageRunsForAdminReport(runs, opts) {
+  opts = opts || {};
+  const list = Array.isArray(runs) ? runs : [];
+  let limit = Math.floor(Number(opts.limit));
+  const paged = Number.isFinite(limit) && limit > 0;
+  if (paged && limit > 200) limit = 200;
+  let offset = Math.floor(Number(opts.offset));
+  if (!Number.isFinite(offset) || offset < 0) offset = 0;
+  const modeRaw = opts.mode != null ? String(opts.mode).trim() : "";
+  // 空串不过滤；勿把未知 mode 归一成 survival
+  const modeWant = modeRaw ? normalizeRunMode(modeRaw) : "";
+  const modeFilterActive = !!(modeRaw && modeWant);
+
+  const modeCounts = {};
+  list.forEach((r) => {
+    const m = r && r.mode ? String(r.mode) : "";
+    if (!m) return;
+    modeCounts[m] = (modeCounts[m] || 0) + 1;
+  });
+
+  const filtered = modeFilterActive
+    ? list.filter((r) => r && normalizeRunMode(r.mode) === modeWant)
+    : list;
+  const total = filtered.length;
+  const page = paged ? filtered.slice(offset, offset + limit) : filtered.slice();
+  const usedLimit = paged ? limit : total;
+  return {
+    runs: page,
+    runsTotal: total,
+    runsOffset: paged ? offset : 0,
+    runsLimit: usedLimit,
+    runsHasMore: paged ? offset + page.length < total : false,
+    runsModeFilter: modeFilterActive ? modeWant : "",
+    runsModeCounts: modeCounts,
+  };
+}
+
 function buildHeatmapPayloadFromRuns(username, runs, opts) {
   opts = opts || {};
   const built = buildUserHeatmapsCached({
@@ -1594,6 +1632,11 @@ function buildStudentWorkspaceForUsername(username, opts) {
   const includeAttempts = opts.includeAttempts === true;
   const forceStats = opts.forceStats === true;
   const parts = opts.parts || parseWorkspaceParts("full");
+  const runsPageOpts = {
+    limit: opts.runsLimit,
+    offset: opts.runsOffset,
+    mode: opts.runsMode,
+  };
   const usersData = readJson(USERS_FILE, { users: [] });
   const user = usersData.users.find((u) => u.username === username);
   if (!user) return { ok: false, status: 404, error: "用户不存在" };
@@ -1759,8 +1802,18 @@ function buildStudentWorkspaceForUsername(username, opts) {
   };
 
   if (parts.runs) {
-    out.runs = includeAttempts ? runs : runs.map(slimRunForAdminReport);
+    const paged = pageRunsForAdminReport(runs, runsPageOpts);
+    const pageRuns = includeAttempts
+      ? paged.runs
+      : paged.runs.map(slimRunForAdminReport);
+    out.runs = pageRuns;
     out.runsSlimmed = !includeAttempts;
+    out.runsTotal = paged.runsTotal;
+    out.runsOffset = paged.runsOffset;
+    out.runsLimit = paged.runsLimit;
+    out.runsHasMore = paged.runsHasMore;
+    out.runsModeFilter = paged.runsModeFilter;
+    out.runsModeCounts = paged.runsModeCounts;
   }
   if (parts.heatmap && heatPayload) {
     out.heatmap = heatPayload;
@@ -5974,11 +6027,21 @@ app.get("/api/admin/student-workspace/:username", (req, res) => {
     String((req.query && req.query.force) || "") === "1" ||
     String((req.query && req.query.forceStats) || "") === "1";
   const parts = parseWorkspaceParts(req.query && req.query.parts);
+  const hasRunsLimit =
+    req.query && req.query.runsLimit != null && String(req.query.runsLimit).trim() !== "";
+  const runsLimitRaw = hasRunsLimit ? Number(req.query.runsLimit) : NaN;
+  const runsOffsetRaw =
+    req.query && req.query.runsOffset != null ? Number(req.query.runsOffset) : 0;
+  const runsMode =
+    req.query && req.query.runsMode != null ? String(req.query.runsMode).trim() : "";
   try {
     const out = buildStudentWorkspaceForUsername(username, {
       includeAttempts,
       parts,
       forceStats,
+      runsLimit: hasRunsLimit && Number.isFinite(runsLimitRaw) ? runsLimitRaw : null,
+      runsOffset: Number.isFinite(runsOffsetRaw) ? runsOffsetRaw : 0,
+      runsMode,
     });
     if (!out.ok) {
       return res.status(out.status || 500).json({ ok: false, error: out.error || "加载失败" });

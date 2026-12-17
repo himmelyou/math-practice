@@ -154,6 +154,12 @@
     runs: [],
     /** 挑战记录类型筛选：空=全部；值为规范 mode（如 training） */
     runsModeFilter: '',
+    /** 挑战记录分页（服务端每次最多 50） */
+    runsPageSize: 50,
+    runsTotal: 0,
+    runsHasMore: false,
+    runsLoadingMore: false,
+    runsModeCounts: null,
     userDetail: null,
     selectedUsername: '',
     loadedStudentUsername: '',
@@ -1681,6 +1687,10 @@
   function clearPanels() {
     state.runs = [];
     state.runsModeFilter = '';
+    state.runsTotal = 0;
+    state.runsHasMore = false;
+    state.runsLoadingMore = false;
+    state.runsModeCounts = null;
     state.userDetail = null;
     state.loadedStudentUsername = '';
     state.statsBuiltFor = '';
@@ -2461,6 +2471,10 @@
         Number(state.loadedStatsCohortBuiltAt) || Number(state.cohortGenerationMs) || 0,
       runs: Array.isArray(state.runs) ? state.runs.slice() : [],
       runsLoadedFor: state.runsLoadedFor === u ? u : '',
+      runsTotal: state.runsTotal || 0,
+      runsHasMore: !!state.runsHasMore,
+      runsModeFilter: state.runsModeFilter || '',
+      runsModeCounts: state.runsModeCounts || null,
       userDetail: state.userDetail,
       aggByCategory: state.aggByCategory || {},
       heat: state.heat,
@@ -2510,6 +2524,11 @@
     if (!bag) return;
     state.runs = Array.isArray(bag.runs) ? bag.runs.slice() : [];
     state.runsLoadedFor = bag.runsLoadedFor || '';
+    state.runsTotal = Number(bag.runsTotal) || state.runs.length || 0;
+    state.runsHasMore = !!bag.runsHasMore;
+    state.runsModeFilter = bag.runsModeFilter || '';
+    state.runsModeCounts = bag.runsModeCounts || null;
+    state.runsLoadingMore = false;
     state.userDetail = bag.userDetail || null;
     state.aggByCategory = bag.aggByCategory || {};
     state.heat = bag.heat || null;
@@ -2773,6 +2792,21 @@
     opts = opts || {};
     var q = '?parts=' + encodeURIComponent(parts || 'full');
     if (opts.force === true) q += '&force=1';
+    var wantsRuns = /\b(full|runs)\b/.test(String(parts || ''));
+    if (wantsRuns || opts.runsLimit != null || opts.runsOffset != null || opts.runsMode) {
+      var lim =
+        opts.runsLimit != null && Number.isFinite(Number(opts.runsLimit))
+          ? Math.floor(Number(opts.runsLimit))
+          : state.runsPageSize || 50;
+      var off =
+        opts.runsOffset != null && Number.isFinite(Number(opts.runsOffset))
+          ? Math.max(0, Math.floor(Number(opts.runsOffset)))
+          : 0;
+      q += '&runsLimit=' + encodeURIComponent(String(lim));
+      q += '&runsOffset=' + encodeURIComponent(String(off));
+      var mode = opts.runsMode != null ? String(opts.runsMode) : state.runsModeFilter || '';
+      if (mode) q += '&runsMode=' + encodeURIComponent(mode);
+    }
     return apiFetch('/api/admin/student-workspace/' + encodeURIComponent(username) + q, {
       signal: signal,
     });
@@ -2816,7 +2850,8 @@
     }
   }
 
-  function applyRunsFromWorkspace(data, u) {
+  function applyRunsFromWorkspace(data, u, opts) {
+    opts = opts || {};
     if (!data || !Object.prototype.hasOwnProperty.call(data, 'runs')) return;
     var runs = Array.isArray(data.runs) ? data.runs.slice() : [];
     if (runs.length > 1) {
@@ -2833,8 +2868,25 @@
         });
       }
     }
-    state.runs = runs;
+    if (opts.append) {
+      state.runs = (Array.isArray(state.runs) ? state.runs : []).concat(runs);
+    } else {
+      state.runs = runs;
+    }
     state.runsLoadedFor = u;
+    if (data.runsTotal != null && Number.isFinite(Number(data.runsTotal))) {
+      state.runsTotal = Math.max(0, Math.floor(Number(data.runsTotal)));
+    } else if (!opts.append) {
+      state.runsTotal = state.runs.length;
+    }
+    if (typeof data.runsHasMore === 'boolean') {
+      state.runsHasMore = data.runsHasMore;
+    } else if (!opts.append) {
+      state.runsHasMore = false;
+    }
+    if (data.runsModeCounts && typeof data.runsModeCounts === 'object') {
+      state.runsModeCounts = data.runsModeCounts;
+    }
   }
 
   function applyStudentWorkspaceCore(data, u) {
@@ -3086,15 +3138,35 @@
   }
 
   function loadStudentRunsOnly() {
+    return loadStudentRunsPage({ append: false });
+  }
+
+  /** 挑战记录分页：append=false 重拉首页；true 续拉下一批 */
+  function loadStudentRunsPage(opts) {
+    opts = opts || {};
+    var append = opts.append === true;
     var u = state.selectedUsername;
     if (!u) return Promise.resolve();
+    if (append) {
+      if (state.runsLoadingMore || !state.runsHasMore) return Promise.resolve();
+      state.runsLoadingMore = true;
+      if (activeTabId() === 'runs') renderRunsTable();
+    } else {
+      state.runsLoadingMore = false;
+    }
     var ac = state.studentLoadAbort;
     var seq = state.studentLoadSeq;
-    return fetchStudentWorkspace(u, 'runs', ac && ac.signal)
+    var offset = append ? (Array.isArray(state.runs) ? state.runs.length : 0) : 0;
+    return fetchStudentWorkspace(u, 'runs', ac && ac.signal, {
+      runsLimit: state.runsPageSize || 50,
+      runsOffset: offset,
+      runsMode: state.runsModeFilter || '',
+    })
       .then(function (data) {
         if (seq !== state.studentLoadSeq || state.selectedUsername !== u) return;
         if (data && data.user) state.userDetail = data.user;
-        applyRunsFromWorkspace(data, u);
+        applyRunsFromWorkspace(data, u, { append: append });
+        state.runsLoadingMore = false;
         if (state.loadedStudentUsername === u) {
           putStudentBagCache(u, snapshotStudentBag(u));
         }
@@ -3104,8 +3176,10 @@
         else if (tabNow === 'expand-wrong') renderExpandWrongBook();
       })
       .catch(function (e) {
+        state.runsLoadingMore = false;
         if (isFetchAbortError(e)) return;
         if (seq !== state.studentLoadSeq || state.selectedUsername !== u) return;
+        if (activeTabId() === 'runs') renderRunsTable();
         var errEl = document.getElementById('jml-report-student-error');
         if (errEl) {
           errEl.textContent = e.message || String(e);
@@ -3203,6 +3277,13 @@
     if (force || swapUser || wantsRuns) {
       state.runs = [];
       state.runsLoadedFor = '';
+      state.runsTotal = 0;
+      state.runsHasMore = false;
+      state.runsLoadingMore = false;
+      if (swapUser) {
+        state.runsModeFilter = '';
+        state.runsModeCounts = null;
+      }
     }
     state.keepHeatSelection = keepHeatSelection;
 
@@ -3574,34 +3655,43 @@
     );
   }
 
-  function renderRunsTable() {
-    var wrap = document.getElementById('jml-report-runs-body');
-    if (!wrap) return;
-    if (!state.selectedUsername) {
-      wrap.innerHTML = '<div class="jml-report-empty">请先选择学员</div>';
-      return;
-    }
-    var allRuns = Array.isArray(state.runs) ? state.runs : [];
-    if (!allRuns.length) {
-      wrap.innerHTML = '<div class="jml-report-empty">暂无挑战记录</div>';
-      return;
-    }
-    var presentModes = listPresentRunModes(allRuns);
+  function runsModeOptionsHtml() {
     var filter = canonicalizeRunMode(state.runsModeFilter);
+    var counts = state.runsModeCounts;
+    var presentModes =
+      counts && typeof counts === 'object'
+        ? RUNS_MODE_FILTER_ORDER.filter(function (m) {
+            return (Number(counts[m]) || 0) > 0;
+          }).concat(
+            Object.keys(counts).filter(function (m) {
+              return RUNS_MODE_FILTER_ORDER.indexOf(m) < 0 && (Number(counts[m]) || 0) > 0;
+            })
+          )
+        : listPresentRunModes(state.runs);
     if (filter && presentModes.indexOf(filter) < 0) {
-      filter = '';
-      state.runsModeFilter = '';
+      // 计数尚未回来时仍保留当前筛选项
+      presentModes = presentModes.concat([filter]);
     }
-    var runs = filterRunsByMode(allRuns, filter);
-    var modeOptions =
+    var allTotal = 0;
+    if (counts && typeof counts === 'object') {
+      Object.keys(counts).forEach(function (k) {
+        allTotal += Number(counts[k]) || 0;
+      });
+    } else {
+      allTotal = Number(state.runsTotal) || (state.runs && state.runs.length) || 0;
+    }
+    return (
       '<option value=""' +
       (!filter ? ' selected' : '') +
       '>全部（' +
-      allRuns.length +
+      allTotal +
       '）</option>' +
       presentModes
         .map(function (m) {
-          var n = filterRunsByMode(allRuns, m).length;
+          var n =
+            counts && counts[m] != null
+              ? Number(counts[m]) || 0
+              : filterRunsByMode(state.runs, m).length;
           return (
             '<option value="' +
             escapeHtml(m) +
@@ -3614,21 +3704,35 @@
             '）</option>'
           );
         })
-        .join('');
+        .join('')
+    );
+  }
+
+  function renderRunsTable() {
+    var wrap = document.getElementById('jml-report-runs-body');
+    if (!wrap) return;
+    if (!state.selectedUsername) {
+      wrap.innerHTML = '<div class="jml-report-empty">请先选择学员</div>';
+      return;
+    }
+    var runs = Array.isArray(state.runs) ? state.runs : [];
+    var total = Number(state.runsTotal) || 0;
     var modeTh =
       '<th class="jml-runs-th-mode">' +
       '<select id="jml-runs-mode-filter" class="jml-runs-mode-filter" aria-label="按挑战类型筛选" title="按挑战类型筛选">' +
-      modeOptions +
+      runsModeOptionsHtml() +
       '</select></th>';
     var thead =
       '<thead><tr><th>日期时间</th>' +
       modeTh +
       '<th class="num">用时</th><th class="num">得分</th><th class="num" title="错误/作答题数">错误题数</th><th class="num">最高难度</th><th class="num">开局加权速</th><th class="num" title="仅答对几何均，剔除&gt;60s">本局均速</th><th>选关诊断</th><th title="由 abandoned / comboOnly / cleared 推断，无新字段">结束情况</th></tr></thead>';
-    if (!runs.length) {
+    if (!runs.length && !state.runsLoadingMore) {
       wrap.innerHTML =
         '<div class="jml-report-table-wrap"><table class="jml-report-table jml-report-runs-table">' +
         thead +
-        '<tbody><tr><td colspan="10" class="jml-report-empty-cell">该类型暂无挑战记录</td></tr></tbody></table></div>';
+        '<tbody><tr><td colspan="10" class="jml-report-empty-cell">' +
+        (state.runsModeFilter ? '该类型暂无挑战记录' : '暂无挑战记录') +
+        '</td></tr></tbody></table></div>';
       return;
     }
     var rows = runs
@@ -3677,13 +3781,30 @@
         );
       })
       .join('');
+    var footer =
+      '<div class="jml-runs-page-bar">' +
+      '<span class="jml-runs-page-count">已加载 ' +
+      runs.length +
+      (total > 0 ? ' / ' + total : '') +
+      ' 条</span>' +
+      (state.runsHasMore
+        ? '<button type="button" class="jml-btn" id="jml-runs-load-more"' +
+          (state.runsLoadingMore ? ' disabled' : '') +
+          '>' +
+          (state.runsLoadingMore ? '加载中…' : '加载更多') +
+          '</button>'
+        : total > 0
+          ? '<span class="jml-runs-page-done">已全部加载</span>'
+          : '') +
+      '</div>';
 
     wrap.innerHTML =
       '<div class="jml-report-table-wrap"><table class="jml-report-table jml-report-runs-table">' +
       thead +
       '<tbody>' +
       rows +
-      '</tbody></table></div>';
+      '</tbody></table></div>' +
+      footer;
   }
 
   function renderWrongBook() {
@@ -4805,8 +4926,19 @@
       runsBody.addEventListener('change', function (ev) {
         var t = ev.target;
         if (!t || t.id !== 'jml-runs-mode-filter') return;
-        state.runsModeFilter = canonicalizeRunMode(t.value || '');
+        var next = canonicalizeRunMode(t.value || '');
+        if (next === (state.runsModeFilter || '')) return;
+        state.runsModeFilter = next;
+        state.runs = [];
+        state.runsTotal = 0;
+        state.runsHasMore = false;
         renderRunsTable();
+        void loadStudentRunsPage({ append: false });
+      });
+      runsBody.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('#jml-runs-load-more') : null;
+        if (!btn || !runsBody.contains(btn)) return;
+        void loadStudentRunsPage({ append: true });
       });
     }
     var overviewBody = document.getElementById('jml-report-overview-body');

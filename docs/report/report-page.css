@@ -508,6 +508,20 @@
   font-size: 13px;
 }
 
+.jml-runs-page-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 12px 0 4px;
+}
+
+.jml-runs-page-count,
+.jml-runs-page-done {
+  font-size: 12px;
+  color: #78909c;
+}
+
 .jml-report-summary {
   margin: 0 0 10px;
   font-size: 13px;
