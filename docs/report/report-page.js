@@ -71,7 +71,23 @@
     divisibility: '整除',
     factorsMultiples: '因数倍数',
     primeComposite: '质数合数',
+    expandBrackets: '拆括号',
+    memoryTraining: '记忆力',
   };
+
+  /** 挑战记录类型筛选项顺序 */
+  var RUNS_MODE_FILTER_ORDER = [
+    'training',
+    'level',
+    'survival',
+    'decimal',
+    'perfectSquare',
+    'divisibility',
+    'factorsMultiples',
+    'primeComposite',
+    'expandBrackets',
+    'memoryTraining',
+  ];
 
   var WRONG_ANSWER_MODES = {
     survival: true,
@@ -136,6 +152,8 @@
     usersAll: [],
     userScope: 'all',
     runs: [],
+    /** 挑战记录类型筛选：空=全部；值为规范 mode（如 training） */
+    runsModeFilter: '',
     userDetail: null,
     selectedUsername: '',
     loadedStudentUsername: '',
@@ -506,7 +524,48 @@
   }
 
   function formatMode(m) {
-    return MODE_LABEL[m] || m || '-';
+    var canon = canonicalizeRunMode(m);
+    return MODE_LABEL[canon] || MODE_LABEL[m] || m || '-';
+  }
+
+  function canonicalizeRunMode(mode) {
+    var k = String(mode || '')
+      .toLowerCase()
+      .replace(/[_-]/g, '');
+    if (k === 'survival') return 'survival';
+    if (k === 'level') return 'level';
+    if (k === 'training') return 'training';
+    if (k === 'decimal') return 'decimal';
+    if (k === 'perfectsquare') return 'perfectSquare';
+    if (k === 'divisibility') return 'divisibility';
+    if (k === 'factorsmultiples') return 'factorsMultiples';
+    if (k === 'primecomposite') return 'primeComposite';
+    if (k === 'expandbrackets') return 'expandBrackets';
+    if (k === 'memorytraining') return 'memoryTraining';
+    return String(mode || '').trim();
+  }
+
+  function listPresentRunModes(runs) {
+    var seen = Object.create(null);
+    (runs || []).forEach(function (r) {
+      var m = canonicalizeRunMode(r && r.mode);
+      if (m) seen[m] = true;
+    });
+    var ordered = RUNS_MODE_FILTER_ORDER.filter(function (m) {
+      return !!seen[m];
+    });
+    Object.keys(seen).forEach(function (m) {
+      if (RUNS_MODE_FILTER_ORDER.indexOf(m) < 0) ordered.push(m);
+    });
+    return ordered;
+  }
+
+  function filterRunsByMode(runs, modeFilter) {
+    var want = canonicalizeRunMode(modeFilter);
+    if (!want) return runs || [];
+    return (runs || []).filter(function (r) {
+      return canonicalizeRunMode(r && r.mode) === want;
+    });
   }
 
   function formatDuration(sec) {
@@ -1621,6 +1680,7 @@
 
   function clearPanels() {
     state.runs = [];
+    state.runsModeFilter = '';
     state.userDetail = null;
     state.loadedStudentUsername = '';
     state.statsBuiltFor = '';
@@ -3521,9 +3581,55 @@
       wrap.innerHTML = '<div class="jml-report-empty">请先选择学员</div>';
       return;
     }
-    var runs = state.runs;
-    if (!runs.length) {
+    var allRuns = Array.isArray(state.runs) ? state.runs : [];
+    if (!allRuns.length) {
       wrap.innerHTML = '<div class="jml-report-empty">暂无挑战记录</div>';
+      return;
+    }
+    var presentModes = listPresentRunModes(allRuns);
+    var filter = canonicalizeRunMode(state.runsModeFilter);
+    if (filter && presentModes.indexOf(filter) < 0) {
+      filter = '';
+      state.runsModeFilter = '';
+    }
+    var runs = filterRunsByMode(allRuns, filter);
+    var modeOptions =
+      '<option value=""' +
+      (!filter ? ' selected' : '') +
+      '>全部（' +
+      allRuns.length +
+      '）</option>' +
+      presentModes
+        .map(function (m) {
+          var n = filterRunsByMode(allRuns, m).length;
+          return (
+            '<option value="' +
+            escapeHtml(m) +
+            '"' +
+            (filter === m ? ' selected' : '') +
+            '>' +
+            escapeHtml(formatMode(m)) +
+            '（' +
+            n +
+            '）</option>'
+          );
+        })
+        .join('');
+    var toolbar =
+      '<div class="jml-runs-filter-bar">' +
+      '<label for="jml-runs-mode-filter">挑战类型</label>' +
+      '<select id="jml-runs-mode-filter" class="jml-runs-mode-filter" aria-label="按挑战类型筛选">' +
+      modeOptions +
+      '</select>' +
+      '<span class="jml-runs-filter-count">' +
+      (filter
+        ? '显示 ' + runs.length + ' / ' + allRuns.length + ' 条'
+        : '共 ' + allRuns.length + ' 条') +
+      '</span></div>';
+    if (!runs.length) {
+      wrap.innerHTML =
+        toolbar +
+        '<div class="jml-report-empty">该类型暂无挑战记录</div>';
       return;
     }
     var rows = runs
@@ -3574,6 +3680,7 @@
       .join('');
 
     wrap.innerHTML =
+      toolbar +
       '<div class="jml-report-table-wrap"><table class="jml-report-table jml-report-runs-table">' +
       '<thead><tr><th>日期时间</th><th>挑战类型</th><th class="num">用时</th><th class="num">得分</th><th class="num" title="错误/作答题数">错误题数</th><th class="num">最高难度</th><th class="num">开局加权速</th><th class="num" title="仅答对几何均，剔除&gt;60s">本局均速</th><th>选关诊断</th><th title="由 abandoned / comboOnly / cleared 推断，无新字段">结束情况</th></tr></thead>' +
       '<tbody>' +
@@ -4692,6 +4799,16 @@
           .then(function () {
             state.monthlyView.busy = false;
           });
+      });
+    }
+    var runsBody = document.getElementById('jml-report-runs-body');
+    if (runsBody && !runsBody.dataset.modeFilterBound) {
+      runsBody.dataset.modeFilterBound = '1';
+      runsBody.addEventListener('change', function (ev) {
+        var t = ev.target;
+        if (!t || t.id !== 'jml-runs-mode-filter') return;
+        state.runsModeFilter = canonicalizeRunMode(t.value || '');
+        renderRunsTable();
       });
     }
     var overviewBody = document.getElementById('jml-report-overview-body');

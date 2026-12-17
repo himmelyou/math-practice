@@ -471,6 +471,36 @@
   padding: 0;
 }
 
+.jml-runs-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+}
+
+.jml-runs-filter-bar label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #37474f;
+}
+
+.jml-runs-mode-filter {
+  min-width: 160px;
+  max-width: 100%;
+  padding: 7px 12px;
+  border: 1px solid #cfd8dc;
+  border-radius: 8px;
+  font-size: 13px;
+  background: #fff;
+  font-family: inherit;
+}
+
+.jml-runs-filter-count {
+  font-size: 12px;
+  color: #78909c;
+}
+
 .jml-report-summary {
   margin: 0 0 10px;
   font-size: 13px;
