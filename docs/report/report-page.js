@@ -3615,21 +3615,20 @@
           );
         })
         .join('');
-    var toolbar =
-      '<div class="jml-runs-filter-bar">' +
-      '<label for="jml-runs-mode-filter">挑战类型</label>' +
-      '<select id="jml-runs-mode-filter" class="jml-runs-mode-filter" aria-label="按挑战类型筛选">' +
+    var modeTh =
+      '<th class="jml-runs-th-mode">' +
+      '<select id="jml-runs-mode-filter" class="jml-runs-mode-filter" aria-label="按挑战类型筛选" title="按挑战类型筛选">' +
       modeOptions +
-      '</select>' +
-      '<span class="jml-runs-filter-count">' +
-      (filter
-        ? '显示 ' + runs.length + ' / ' + allRuns.length + ' 条'
-        : '共 ' + allRuns.length + ' 条') +
-      '</span></div>';
+      '</select></th>';
+    var thead =
+      '<thead><tr><th>日期时间</th>' +
+      modeTh +
+      '<th class="num">用时</th><th class="num">得分</th><th class="num" title="错误/作答题数">错误题数</th><th class="num">最高难度</th><th class="num">开局加权速</th><th class="num" title="仅答对几何均，剔除&gt;60s">本局均速</th><th>选关诊断</th><th title="由 abandoned / comboOnly / cleared 推断，无新字段">结束情况</th></tr></thead>';
     if (!runs.length) {
       wrap.innerHTML =
-        toolbar +
-        '<div class="jml-report-empty">该类型暂无挑战记录</div>';
+        '<div class="jml-report-table-wrap"><table class="jml-report-table jml-report-runs-table">' +
+        thead +
+        '<tbody><tr><td colspan="10" class="jml-report-empty-cell">该类型暂无挑战记录</td></tr></tbody></table></div>';
       return;
     }
     var rows = runs
@@ -3680,9 +3679,8 @@
       .join('');
 
     wrap.innerHTML =
-      toolbar +
       '<div class="jml-report-table-wrap"><table class="jml-report-table jml-report-runs-table">' +
-      '<thead><tr><th>日期时间</th><th>挑战类型</th><th class="num">用时</th><th class="num">得分</th><th class="num" title="错误/作答题数">错误题数</th><th class="num">最高难度</th><th class="num">开局加权速</th><th class="num" title="仅答对几何均，剔除&gt;60s">本局均速</th><th>选关诊断</th><th title="由 abandoned / comboOnly / cleared 推断，无新字段">结束情况</th></tr></thead>' +
+      thead +
       '<tbody>' +
       rows +
       '</tbody></table></div>';
