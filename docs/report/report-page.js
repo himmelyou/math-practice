@@ -160,6 +160,11 @@
     runsHasMore: false,
     runsLoadingMore: false,
     runsModeCounts: null,
+    /** 任务历史分页 */
+    historyPageSize: 50,
+    historyTotal: 0,
+    historyHasMore: false,
+    historyLoadingMore: false,
     userDetail: null,
     selectedUsername: '',
     loadedStudentUsername: '',
@@ -1691,6 +1696,9 @@
     state.runsHasMore = false;
     state.runsLoadingMore = false;
     state.runsModeCounts = null;
+    state.historyTotal = 0;
+    state.historyHasMore = false;
+    state.historyLoadingMore = false;
     state.userDetail = null;
     state.loadedStudentUsername = '';
     state.statsBuiltFor = '';
@@ -2310,13 +2318,27 @@
     return !!(bag && bag.runsLoadedFor === username && Array.isArray(bag.runs));
   }
 
+  function hasStudentUserDetail(username) {
+    if (!username) return false;
+    if (state.loadedStudentUsername === username && state.userDetail) return true;
+    var bag = state.studentBagCache[username];
+    return !!(bag && bag.username === username && bag.userDetail);
+  }
+
+  function hasStudentPracticeAdvice(username) {
+    if (!username) return false;
+    if (state.loadedStudentUsername === username && state.practiceAdvice) return true;
+    var bag = state.studentBagCache[username];
+    return !!(bag && bag.username === username && bag.practiceAdvice);
+  }
+
   /** 当前 tab 是否已有够用的本地数据（不再要求 full） */
   function isStudentPackSufficientForTab(username, tab) {
     tab = tab || activeTabId();
     if (!username) return false;
-    if (tab === 'runs' || tab === 'wrong' || tab === 'expand-wrong') {
-      return hasStudentRuns(username);
-    }
+    if (tab === 'runs') return hasStudentRuns(username);
+    if (tab === 'wrong' || tab === 'expand-wrong') return hasStudentUserDetail(username);
+    if (tab === 'task-history') return hasStudentPracticeAdvice(username);
     if (tab === 'train-debug') {
       return hasStudentStatsCore(username);
     }
@@ -2347,22 +2369,64 @@
     });
   }
 
-  /** 本地已有核心时，按 tab 补缺（runs / 训练调试），不重拉热图 */
+  /** 本地已有核心时，按 tab 补缺（runs / 档案 / 任务历史 / 训练调试），不重拉热图 */
   function fillMissingPartsForTab(username, tab) {
     tab = tab || activeTabId();
     if (!username || state.selectedUsername !== username) return Promise.resolve();
-    if (tab === 'runs' || tab === 'wrong' || tab === 'expand-wrong') {
+    if (tab === 'runs') {
       if (hasStudentRuns(username)) return Promise.resolve();
       if (state.loadedStudentUsername !== username) {
         tryAdoptStudentBagCache(username);
       }
       return loadStudentRunsOnly();
     }
+    if (tab === 'wrong' || tab === 'expand-wrong') {
+      if (hasStudentUserDetail(username)) return Promise.resolve();
+      if (state.loadedStudentUsername !== username) {
+        tryAdoptStudentBagCache(username);
+      }
+      return loadStudentUserOnly();
+    }
+    if (tab === 'task-history') {
+      if (hasStudentPracticeAdvice(username)) return Promise.resolve();
+      if (state.loadedStudentUsername !== username) {
+        tryAdoptStudentBagCache(username);
+      }
+      return loadStudentData({ parts: 'practicePlan' });
+    }
     if (tab === 'train-debug') {
       if (state.trainDebugPayload) return Promise.resolve();
       return fetchAndRenderTrainDebug();
     }
     return Promise.resolve();
+  }
+
+  function loadStudentUserOnly() {
+    var u = state.selectedUsername;
+    if (!u) return Promise.resolve();
+    var ac = state.studentLoadAbort;
+    var seq = state.studentLoadSeq;
+    return fetchStudentWorkspace(u, 'user', ac && ac.signal)
+      .then(function (data) {
+        if (seq !== state.studentLoadSeq || state.selectedUsername !== u) return;
+        if (data && data.user) {
+          state.userDetail = data.user;
+          if (!state.loadedStudentUsername) state.loadedStudentUsername = u;
+          putStudentBagCache(u, snapshotStudentBag(u));
+        }
+        var tabNow = activeTabId();
+        if (tabNow === 'wrong') renderWrongBook();
+        else if (tabNow === 'expand-wrong') renderExpandWrongBook();
+      })
+      .catch(function (e) {
+        if (isFetchAbortError(e)) return;
+        if (seq !== state.studentLoadSeq || state.selectedUsername !== u) return;
+        var errEl = document.getElementById('jml-report-student-error');
+        if (errEl) {
+          errEl.textContent = e.message || String(e);
+          errEl.style.display = 'block';
+        }
+      });
   }
 
   /**
@@ -2475,6 +2539,8 @@
       runsHasMore: !!state.runsHasMore,
       runsModeFilter: state.runsModeFilter || '',
       runsModeCounts: state.runsModeCounts || null,
+      historyTotal: state.historyTotal || 0,
+      historyHasMore: !!state.historyHasMore,
       userDetail: state.userDetail,
       aggByCategory: state.aggByCategory || {},
       heat: state.heat,
@@ -2529,6 +2595,9 @@
     state.runsModeFilter = bag.runsModeFilter || '';
     state.runsModeCounts = bag.runsModeCounts || null;
     state.runsLoadingMore = false;
+    state.historyTotal = Number(bag.historyTotal) || 0;
+    state.historyHasMore = !!bag.historyHasMore;
+    state.historyLoadingMore = false;
     state.userDetail = bag.userDetail || null;
     state.aggByCategory = bag.aggByCategory || {};
     state.heat = bag.heat || null;
@@ -2713,6 +2782,42 @@
     return server;
   }
 
+  function applyPracticeAdvicePayload(data, opts) {
+    opts = opts || {};
+    if (!data || !data.ok) {
+      if (!opts.appendHistory) {
+        state.practiceAdvice = null;
+        state.historyTotal = 0;
+        state.historyHasMore = false;
+      }
+      return;
+    }
+    if (opts.appendHistory && state.practiceAdvice) {
+      var prevHist =
+        state.practiceAdvice.history && Array.isArray(state.practiceAdvice.history)
+          ? state.practiceAdvice.history
+          : [];
+      var nextHist = Array.isArray(data.history) ? data.history : [];
+      state.practiceAdvice = Object.assign({}, state.practiceAdvice, data, {
+        history: prevHist.concat(nextHist),
+      });
+    } else {
+      state.practiceAdvice = data;
+    }
+    state.practiceAdviceError = '';
+    if (data.historyTotal != null && Number.isFinite(Number(data.historyTotal))) {
+      state.historyTotal = Math.max(0, Math.floor(Number(data.historyTotal)));
+    } else if (!opts.appendHistory) {
+      var h = state.practiceAdvice && state.practiceAdvice.history;
+      state.historyTotal = Array.isArray(h) ? h.length : 0;
+    }
+    if (typeof data.historyHasMore === 'boolean') {
+      state.historyHasMore = data.historyHasMore;
+    } else if (!opts.appendHistory) {
+      state.historyHasMore = false;
+    }
+  }
+
   function applyWorkspaceExtras(data, u) {
     if (!data || state.selectedUsername !== u) return;
     var gotExtra = false;
@@ -2757,12 +2862,13 @@
       var plan = data.practicePlan;
       state.practiceAdviceLoading = false;
       if (plan && plan.ok) {
-        state.practiceAdvice = plan;
-        state.practiceAdviceError = '';
+        applyPracticeAdvicePayload(plan, { appendHistory: false });
         syncOverviewClearEstimateFromAdvice(state.selectedUsername || data.username, plan);
       } else {
         state.practiceAdvice = null;
         state.practiceAdviceError = (plan && plan.error) || '任务单加载失败';
+        state.historyTotal = 0;
+        state.historyHasMore = false;
       }
     }
 
@@ -2777,12 +2883,14 @@
   }
 
   /**
-   * 按 tab 瘦包：统计首屏不带整份 runs / 训练调试；对局页只拉 runs。
-   * 手动刷新仍走 full（见 loadStudentData force）。
+   * 按 tab 瘦包：统计不带 runs；挑战记录只拉 runs；错题本只拉档案；任务历史只拉任务单。
+   * 手动刷新也按当前 tab 拉（force 仅表示强制重算/清缓存），不再默认 full。
    */
   function workspacePartsForTab(tab) {
     tab = tab || activeTabId();
-    if (tab === 'runs' || tab === 'wrong' || tab === 'expand-wrong') return 'runs';
+    if (tab === 'runs') return 'runs';
+    if (tab === 'wrong' || tab === 'expand-wrong') return 'user';
+    if (tab === 'task-history') return 'practicePlan';
     if (tab === 'train-debug') return 'core,practicePlan,trainingNext';
     // stats 默认：热图+折线+任务单+特殊选关；不含 runs / trainingNext
     return 'core,practicePlan,categoryNext';
@@ -2806,6 +2914,19 @@
       q += '&runsOffset=' + encodeURIComponent(String(off));
       var mode = opts.runsMode != null ? String(opts.runsMode) : state.runsModeFilter || '';
       if (mode) q += '&runsMode=' + encodeURIComponent(mode);
+    }
+    var wantsPlan = /\b(full|practicePlan|extras)\b/.test(String(parts || ''));
+    if (wantsPlan || opts.historyLimit != null || opts.historyOffset != null) {
+      var hLim =
+        opts.historyLimit != null && Number.isFinite(Number(opts.historyLimit))
+          ? Math.floor(Number(opts.historyLimit))
+          : state.historyPageSize || 50;
+      var hOff =
+        opts.historyOffset != null && Number.isFinite(Number(opts.historyOffset))
+          ? Math.max(0, Math.floor(Number(opts.historyOffset)))
+          : 0;
+      q += '&historyLimit=' + encodeURIComponent(String(hLim));
+      q += '&historyOffset=' + encodeURIComponent(String(hOff));
     }
     return apiFetch('/api/admin/student-workspace/' + encodeURIComponent(username) + q, {
       signal: signal,
@@ -3221,23 +3342,27 @@
       });
     }
 
-    // 同人仅缺 runs：不拆热图，只补对局列表
-    if (
-      !force &&
-      state.loadedStudentUsername === u &&
-      state.heatmapFromServer &&
-      (tab === 'runs' || tab === 'wrong' || tab === 'expand-wrong') &&
-      !hasStudentRuns(u)
-    ) {
-      return loadStudentRunsOnly();
+    // 同人仅缺 runs / 档案：不拆热图
+    if (!force && state.loadedStudentUsername === u) {
+      if (tab === 'runs' && state.heatmapFromServer && !hasStudentRuns(u)) {
+        return loadStudentRunsOnly();
+      }
+      if ((tab === 'wrong' || tab === 'expand-wrong') && !hasStudentUserDetail(u)) {
+        return loadStudentUserOnly();
+      }
     }
 
     if (force) invalidateStudentBagCache(u);
 
-    // 同人手动刷新：保留当前热图点选，避免折线图无意义跳动
+    // 同人手动刷新且会重拉热图：保留当前热图点选，避免折线图无意义跳动
     var keepHeatSelection = null;
+    var parts = opts.parts || workspacePartsForTab(tab);
+    var wantsCore = /\b(full|core|heatmap)\b/.test(parts);
+    var wantsRuns = /\b(full|runs)\b/.test(parts);
+    var wantsPlan = /\b(full|practicePlan|extras)\b/.test(parts);
     if (
       force &&
+      wantsCore &&
       state.loadedStudentUsername === u &&
       state.heatmapFromServer
     ) {
@@ -3255,15 +3380,9 @@
       typeof AbortController !== 'undefined' ? new AbortController() : null;
     state.studentLoadAbort = ac;
     var seq = (state.studentLoadSeq = (state.studentLoadSeq || 0) + 1);
-    var parts = force ? 'full' : opts.parts || workspacePartsForTab(tab);
     var swapUser = state.loadedStudentUsername && state.loadedStudentUsername !== u;
-    var wantsCore = force || /\b(full|core|heatmap)\b/.test(parts);
-    var wantsRuns = force || /\b(full|runs)\b/.test(parts);
 
-    if (force || swapUser || wantsCore) {
-      state.practiceAdvice = null;
-      state.practiceAdviceError = '';
-      state.practiceAdviceLoading = /\b(full|practicePlan|extras)\b/.test(parts) || force;
+    if (swapUser || (force && wantsCore)) {
       state.serverTrainingPick = null;
       state.serverCategoryNext = null;
       state.trainDebugPayload = null;
@@ -3274,7 +3393,17 @@
       state.heatmapFromServer = false;
       state.aggByCategory = {};
     }
-    if (force || swapUser || wantsRuns) {
+    if (swapUser || (force && (wantsPlan || wantsCore))) {
+      state.practiceAdvice = null;
+      state.practiceAdviceError = '';
+      state.historyTotal = 0;
+      state.historyHasMore = false;
+      state.historyLoadingMore = false;
+      state.practiceAdviceLoading = wantsPlan || (force && wantsCore);
+    } else if (wantsPlan) {
+      state.practiceAdviceLoading = true;
+    }
+    if (swapUser || (force && wantsRuns)) {
       state.runs = [];
       state.runsLoadedFor = '';
       state.runsTotal = 0;
@@ -3558,6 +3687,43 @@
     return '-';
   }
 
+  function loadTaskHistoryMore() {
+    var u = state.selectedUsername;
+    if (!u || state.historyLoadingMore || !state.historyHasMore) return Promise.resolve();
+    state.historyLoadingMore = true;
+    renderTaskHistoryPanel();
+    var offset =
+      state.practiceAdvice && Array.isArray(state.practiceAdvice.history)
+        ? state.practiceAdvice.history.length
+        : 0;
+    var path =
+      '/api/admin/user/' +
+      encodeURIComponent(u) +
+      '/practice-plan?historyLimit=' +
+      encodeURIComponent(String(state.historyPageSize || 50)) +
+      '&historyOffset=' +
+      encodeURIComponent(String(offset));
+    return apiFetch(path)
+      .then(function (data) {
+        if (state.selectedUsername !== u) return;
+        state.historyLoadingMore = false;
+        if (data && data.ok) {
+          applyPracticeAdvicePayload(data, { appendHistory: true });
+        }
+        renderTaskHistoryPanel();
+      })
+      .catch(function (e) {
+        state.historyLoadingMore = false;
+        if (state.selectedUsername !== u) return;
+        renderTaskHistoryPanel();
+        var errEl = document.getElementById('jml-report-student-error');
+        if (errEl) {
+          errEl.textContent = (e && e.message) || String(e);
+          errEl.style.display = 'block';
+        }
+      });
+  }
+
   function renderTaskHistoryPanel() {
     var wrap = document.getElementById('jml-report-task-history-body');
     if (!wrap) return;
@@ -3565,7 +3731,10 @@
       wrap.innerHTML = '<div class="jml-report-empty">请先选择学员</div>';
       return;
     }
-    if (state.loadedStudentUsername !== state.selectedUsername || state.practiceAdviceLoading) {
+    if (
+      (state.loadedStudentUsername !== state.selectedUsername && !state.practiceAdvice) ||
+      state.practiceAdviceLoading
+    ) {
       wrap.innerHTML = '<div class="jml-report-empty">任务历史加载中…</div>';
       return;
     }
@@ -3576,7 +3745,8 @@
     }
     var advice = state.practiceAdvice;
     var history = advice && Array.isArray(advice.history) ? advice.history : [];
-    if (!history.length) {
+    var total = Number(state.historyTotal) || history.length || 0;
+    if (!history.length && !state.historyLoadingMore) {
       wrap.innerHTML = '<div class="jml-report-empty">暂无已完成任务</div>';
       return;
     }
@@ -3597,15 +3767,32 @@
         );
       })
       .join('');
+    var footer =
+      '<div class="jml-runs-page-bar">' +
+      '<span class="jml-runs-page-count">已加载 ' +
+      history.length +
+      (total > 0 ? ' / ' + total : '') +
+      ' 条</span>' +
+      (state.historyHasMore
+        ? '<button type="button" class="jml-btn" id="jml-history-load-more"' +
+          (state.historyLoadingMore ? ' disabled' : '') +
+          '>' +
+          (state.historyLoadingMore ? '加载中…' : '加载更多') +
+          '</button>'
+        : total > 0
+          ? '<span class="jml-runs-page-done">已全部加载</span>'
+          : '') +
+      '</div>';
     wrap.innerHTML =
       '<p class="jml-task-history-summary">已完成 ' +
-      escapeHtml(String(history.length)) +
+      escapeHtml(String(total > 0 ? total : history.length)) +
       '</p>' +
       '<div class="jml-report-table-wrap"><table class="jml-report-table jml-task-history-table">' +
       '<thead><tr><th>完成时间</th><th>种类</th><th>目标</th></tr></thead>' +
       '<tbody>' +
       rows +
-      '</tbody></table></div>';
+      '</tbody></table></div>' +
+      footer;
   }
 
   function formatRunWrongTotalCell(r) {
@@ -4336,7 +4523,11 @@
     if (!u) return Promise.resolve();
     state.practiceAdviceLoading = true;
     state.practiceAdviceError = '';
-    var path = '/api/admin/user/' + encodeURIComponent(u) + '/practice-plan';
+    var histQ =
+      '?historyLimit=' +
+      encodeURIComponent(String(state.historyPageSize || 50)) +
+      '&historyOffset=0';
+    var path = '/api/admin/user/' + encodeURIComponent(u) + '/practice-plan' + histQ;
     var req;
     if (mode === true || mode === 'reset') {
       req = apiFetch(path, {
@@ -4358,15 +4549,17 @@
         if (state.selectedUsername !== u) return;
         state.practiceAdviceLoading = false;
         if (data && data.ok) {
-          state.practiceAdvice = data;
-          state.practiceAdviceError = '';
+          applyPracticeAdvicePayload(data, { appendHistory: false });
           syncOverviewClearEstimateFromAdvice(u, data);
         } else {
           state.practiceAdvice = null;
           state.practiceAdviceError = (data && data.error) || '任务单加载失败';
+          state.historyTotal = 0;
+          state.historyHasMore = false;
         }
         // 选关诊断列可能依赖任务单；仅在挑战记录 Tab 时重画，避免整页卡顿
         if (activeTabId() === 'runs') renderRunsTable();
+        if (activeTabId() === 'task-history') renderTaskHistoryPanel();
         renderTaskHistoryPanel();
         if (activeTabId() === 'stats') renderStatsPanel();
       })
@@ -4939,6 +5132,16 @@
         var btn = ev.target && ev.target.closest ? ev.target.closest('#jml-runs-load-more') : null;
         if (!btn || !runsBody.contains(btn)) return;
         void loadStudentRunsPage({ append: true });
+      });
+    }
+    var historyBody = document.getElementById('jml-report-task-history-body');
+    if (historyBody && !historyBody.dataset.historyMoreBound) {
+      historyBody.dataset.historyMoreBound = '1';
+      historyBody.addEventListener('click', function (ev) {
+        var btn =
+          ev.target && ev.target.closest ? ev.target.closest('#jml-history-load-more') : null;
+        if (!btn || !historyBody.contains(btn)) return;
+        void loadTaskHistoryMore();
       });
     }
     var overviewBody = document.getElementById('jml-report-overview-body');

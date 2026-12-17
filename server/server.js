@@ -1590,7 +1590,8 @@ function buildTrainingNextDebugBlock(username, user, runs, heatPayloadOpt) {
  * - full（默认）：全部
  * - core：user + heatmap + agg（统计首包；不回传 runs）
  * - extras：practicePlan + trainingNext + categoryNext
- * - runs：仅 user + runs
+ * - runs：user + runs（可分页）
+ * - user：仅档案（错题本等，不读 runs）
  * 也可逗号组合：core,trainingNext 等
  */
 function parseWorkspaceParts(partsQuery) {
@@ -1613,7 +1614,8 @@ function parseWorkspaceParts(partsQuery) {
   const core = has("core");
   const extras = has("extras");
   return {
-    runs: has("runs") || has("user"),
+    // 注意：user 不再隐含 runs（错题本只需要档案）
+    runs: has("runs"),
     heatmap: core || has("heatmap"),
     agg: core || has("agg"),
     trainingNext: extras || has("trainingNext"),
@@ -1636,6 +1638,10 @@ function buildStudentWorkspaceForUsername(username, opts) {
     limit: opts.runsLimit,
     offset: opts.runsOffset,
     mode: opts.runsMode,
+  };
+  const historyPageOpts = {
+    historyLimit: opts.historyLimit,
+    historyOffset: opts.historyOffset,
   };
   const usersData = readJson(USERS_FILE, { users: [] });
   const user = usersData.users.find((u) => u.username === username);
@@ -1840,7 +1846,7 @@ function buildStudentWorkspaceForUsername(username, opts) {
   }
   if (parts.practicePlan) {
     out.practicePlan = planOut && planOut.ok
-      ? adminPracticePlanPayload(planOut.advice)
+      ? adminPracticePlanPayload(planOut.advice, historyPageOpts)
       : { ok: false, error: (planOut && planOut.error) || "任务单计算失败" };
   }
   return out;
@@ -3922,7 +3928,33 @@ app.post("/api/user/:username/practice-plan", requireStudentAuth, ensureOwnData,
   return res.json(practicePlanService.studentPayload(out.advice));
 });
 
-function adminPracticePlanPayload(advice) {
+/** 管理端任务历史分页（history 已是新→旧） */
+function pageAdminPracticeHistory(historyList, opts) {
+  opts = opts || {};
+  const list = Array.isArray(historyList) ? historyList : [];
+  let limit = Math.floor(Number(opts.limit));
+  const paged = Number.isFinite(limit) && limit > 0;
+  if (paged && limit > 200) limit = 200;
+  let offset = Math.floor(Number(opts.offset));
+  if (!Number.isFinite(offset) || offset < 0) offset = 0;
+  const total = list.length;
+  const page = paged ? list.slice(offset, offset + limit) : list.slice();
+  return {
+    history: page,
+    historyTotal: total,
+    historyOffset: paged ? offset : 0,
+    historyLimit: paged ? limit : total,
+    historyHasMore: paged ? offset + page.length < total : false,
+  };
+}
+
+function adminPracticePlanPayload(advice, pageOpts) {
+  pageOpts = pageOpts || {};
+  const histAll = practicePlanService.Advice.historyToClientList(advice.plan);
+  const histPage = pageAdminPracticeHistory(histAll, {
+    limit: pageOpts.historyLimit,
+    offset: pageOpts.historyOffset,
+  });
   return {
     ok: true,
     ruleVersion: advice.ruleVersion,
@@ -3932,7 +3964,11 @@ function adminPracticePlanPayload(advice) {
     profile: advice.profile,
     scanTarget: advice.scanTarget,
     queue: advice.queue,
-    history: practicePlanService.Advice.historyToClientList(advice.plan),
+    history: histPage.history,
+    historyTotal: histPage.historyTotal,
+    historyOffset: histPage.historyOffset,
+    historyLimit: histPage.historyLimit,
+    historyHasMore: histPage.historyHasMore,
     plan: advice.plan,
     planEvents: advice.planEvents,
     primary: advice.primary,
@@ -3941,6 +3977,17 @@ function adminPracticePlanPayload(advice) {
     clearEstimate: advice.clearEstimate,
     reasons: advice.reasons,
     unresolved: advice.unresolved,
+  };
+}
+
+function readHistoryPageOptsFromQuery(query) {
+  const q = query || {};
+  const hasLimit = q.historyLimit != null && String(q.historyLimit).trim() !== "";
+  const limitRaw = hasLimit ? Number(q.historyLimit) : 50;
+  const offsetRaw = q.historyOffset != null ? Number(q.historyOffset) : 0;
+  return {
+    historyLimit: Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 50,
+    historyOffset: Number.isFinite(offsetRaw) && offsetRaw > 0 ? offsetRaw : 0,
   };
 }
 
@@ -3954,7 +4001,7 @@ app.get("/api/admin/user/:username/practice-plan", (req, res) => {
   if (!out.ok) {
     return res.status(out.status || 500).json({ ok: false, error: out.error || "任务单计算失败" });
   }
-  return res.json(adminPracticePlanPayload(out.advice));
+  return res.json(adminPracticePlanPayload(out.advice, readHistoryPageOptsFromQuery(req.query)));
 });
 
 app.post("/api/admin/user/:username/practice-plan", (req, res) => {
@@ -3969,7 +4016,7 @@ app.post("/api/admin/user/:username/practice-plan", (req, res) => {
   if (!out.ok) {
     return res.status(out.status || 500).json({ ok: false, error: out.error || "任务单计算失败" });
   }
-  return res.json(adminPracticePlanPayload(out.advice));
+  return res.json(adminPracticePlanPayload(out.advice, readHistoryPageOptsFromQuery(req.query)));
 });
 
 function parsePngBase64(raw) {
@@ -6034,6 +6081,7 @@ app.get("/api/admin/student-workspace/:username", (req, res) => {
     req.query && req.query.runsOffset != null ? Number(req.query.runsOffset) : 0;
   const runsMode =
     req.query && req.query.runsMode != null ? String(req.query.runsMode).trim() : "";
+  const historyPage = readHistoryPageOptsFromQuery(req.query);
   try {
     const out = buildStudentWorkspaceForUsername(username, {
       includeAttempts,
@@ -6042,6 +6090,8 @@ app.get("/api/admin/student-workspace/:username", (req, res) => {
       runsLimit: hasRunsLimit && Number.isFinite(runsLimitRaw) ? runsLimitRaw : null,
       runsOffset: Number.isFinite(runsOffsetRaw) ? runsOffsetRaw : 0,
       runsMode,
+      historyLimit: historyPage.historyLimit,
+      historyOffset: historyPage.historyOffset,
     });
     if (!out.ok) {
       return res.status(out.status || 500).json({ ok: false, error: out.error || "加载失败" });
