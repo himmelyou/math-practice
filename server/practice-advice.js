@@ -1,5 +1,6 @@
 /**
- * 练习建议 v0.63：补空洞只认已学·同步，不补超前空档。
+ * 练习建议 v0.64：自由格黄橙先模式覆盖（每模式至多 1）；开新/绿补仍按原模式序。
+ * v0.63：补空洞只认已学·同步，不补超前空档。
  * v0.62：四则硬留不熟练/黄橙只数已学·同步（判定条件不变；超前不抬硬留）。
  * 冲榜「L1–L16 无黄橙」仍看公开全档。
  * v0.61：全模式补空洞——同梯子更高关已有热图数据、更低关无数据时，
@@ -31,7 +32,7 @@
  * v0.35：四则未流畅先占座。v0.34：成功线冻结。
  */
 (function (root) {
-  var RULE_VERSION = "0.62-provisional";
+  var RULE_VERSION = "0.64-provisional";
   /** 旧质数合数局：掌握 50 题 ×5 分，与成就 isPrimeCompositeRunCompleted 同口径 */
   var PRIME_CLEAR_SCORE = 250;
   var Modes = null;
@@ -1673,6 +1674,60 @@
     return seed.kind === "mode" || seed.kind === "mode_open" || seed.kind === "mode_gap";
   }
 
+  /** 覆盖轮用的模式键：质数合数并入因倍；错题/闯关/四则训练算四则。 */
+  function seedCoverageMode(seed) {
+    if (!seed) return "";
+    if (
+      seed.kind === "wrongbook" ||
+      seed.kind === "scan" ||
+      seed.kind === "gap" ||
+      seed.kind === "open" ||
+      seed.kind === "training"
+    ) {
+      return "arithmetic";
+    }
+    if (seed.kind === "mode" || seed.kind === "mode_open" || seed.kind === "mode_gap") {
+      if (seed.row && seed.row.isPrimeY0) return "factorsMultiples";
+      if (seed.modeId === "primeComposite") return "factorsMultiples";
+      return seed.modeId || "";
+    }
+    return "";
+  }
+
+  /** 校内黄橙种子（不含开新 / 补空洞 / 超前 / 绿补）。 */
+  function isSchoolHoleSeed(seed) {
+    return !!(seed && seed.tier === "hole" && (seed.kind === "training" || seed.kind === "mode"));
+  }
+
+  /**
+   * 某模式校内黄橙里，冷却允许且未用过的最差一格。
+   * modeId=arithmetic 用 ctx.schoolHoles；其它走 modePacks。
+   */
+  function pickSchoolHoleSeedForMode(ctx, modeId, usedKey, cooldownSeq) {
+    var holes = [];
+    var seedKind = "mode";
+    if (modeId === "arithmetic") {
+      holes = sortHolesWorstFirst(ctx.schoolHoles || []);
+      seedKind = "training";
+    } else {
+      var pack = ctx.modePacks && ctx.modePacks[modeId];
+      if (!pack) return null;
+      holes = sortHolesWorstFirst(pack.schoolHoles || []);
+    }
+    var i;
+    for (i = 0; i < holes.length; i += 1) {
+      var seed =
+        seedKind === "training"
+          ? { kind: "training", row: holes[i], tier: "hole" }
+          : { kind: "mode", modeId: modeId, row: holes[i], tier: "hole" };
+      var k = seedKey(seed);
+      if (!k || (usedKey && usedKey[k])) continue;
+      if (cooldownSeq && keyTooSoon(k, cooldownSeq)) continue;
+      return seed;
+    }
+    return null;
+  }
+
   function uniqueSeeds(ctx) {
     var budget = resolveSlotBudget(ctx.grade, ctx.rows);
     var cooldownHint = ctx._cooldownSeq || [];
@@ -1785,7 +1840,8 @@
 
     /**
      * 1) 四则硬留（熟练度）；2) 年级特殊/小数至少硬留；
-     * 3) 自由格按 stream 全局优先级混排四则+其它（不再只填其它、最后才回填四则）。
+     * 3) 自由格：先对「仍有校内黄橙且尚未入队」的模式各留 1（v0.64）；
+     *    再按 stream 全局优先级填剩余（开新/绿补仍按原模式序，不被覆盖轮打乱）。
      */
     var arithPrefer = arithSlotReserve(ctx.rows || []);
     if ((ctx.wrongbookNeeded || ctx.wrongbookSticky) && arithPrefer < 1) arithPrefer = 1;
@@ -1829,7 +1885,25 @@
         if (isDecimalSeed(rSeed)) decimalTaken += 1;
       }
     }
-    /** 自由格：沿全局优先级流继续取（含四则黄橙/开新/绿补与其它模式）。 */
+    /**
+     * 自由格 · 黄橙模式覆盖（v0.64）：只认校内黄橙；开新/绿补不参与。
+     * 已入队模式跳过；缺席且仍有黄橙的模式各先塞 1（序：四则→特殊序→小数）。
+     */
+    var presentModes = {};
+    picked.forEach(function (s) {
+      var mid = seedCoverageMode(s);
+      if (mid) presentModes[mid] = true;
+    });
+    var coverOrder = ["arithmetic"].concat((Modes && Modes.SPECIAL_ORDER) || []).concat(["decimal"]);
+    var ci;
+    for (ci = 0; ci < coverOrder.length && picked.length < INCOMPLETE_SIZE; ci += 1) {
+      var coverId = coverOrder[ci];
+      if (!coverId || presentModes[coverId]) continue;
+      var coverSeed = pickSchoolHoleSeedForMode(ctx, coverId, usedKey, cooldownHint);
+      if (!coverSeed || !isSchoolHoleSeed(coverSeed)) continue;
+      if (take(coverSeed)) presentModes[coverId] = true;
+    }
+    /** 自由格剩余：沿全局优先级流继续取（含同模式第二洞、开新、绿补）。 */
     var si;
     for (si = 0; si < stream.length && picked.length < INCOMPLETE_SIZE; si += 1) {
       take(stream[si]);
@@ -3493,6 +3567,8 @@
     foundationRemainingForRow: foundationRemainingForRow,
     fillerScore: fillerScore,
     holeScore: holeScore,
+    uniqueSeeds: uniqueSeeds,
+    seedCoverageMode: seedCoverageMode,
     roundAccP01: roundAccP01,
     accAtLeast: accAtLeast,
     sortArithSchoolHoles: sortArithSchoolHoles,
