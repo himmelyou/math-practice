@@ -212,8 +212,6 @@
     overviewSortDir: 'desc',
     overviewColOrder: null,
     overviewColDragFrom: '',
-    /** 训练选关 Debug 最近一次完整 JSON（供复制） */
-    trainDebugPayload: null,
     serverTrainingPick: null,
     /** 小数/平方数/整除下一关（admin category-next-levels） */
     serverCategoryNext: null,
@@ -392,10 +390,6 @@
       if (state.selectedUsername && state.loadedStudentUsername === state.selectedUsername) {
         renderStatsPanel();
       }
-      return;
-    }
-    if (tab === 'train-debug') {
-      if (state.selectedUsername) void loadTrainDebug(false);
       return;
     }
     if (tab === 'monthly-report') {
@@ -958,7 +952,6 @@
     'expand-wrong': true,
     stats: true,
     'monthly-report': true,
-    'train-debug': true,
   };
 
   function getTabFromUrl() {
@@ -1428,267 +1421,6 @@
     }
   }
 
-  function renderTrainDebugPlaceholder(msg) {
-    var el = document.getElementById('jml-report-train-debug-body');
-    if (!el) return;
-    el.innerHTML = '<div class="jml-report-empty">' + escapeHtml(msg || '—') + '</div>';
-  }
-
-  function summarizeServerPick(server) {
-    if (!server) {
-      return { ok: false, error: 'no_server_block' };
-    }
-    if (server.ok === false) {
-      return {
-        ok: false,
-        error: server.error || 'failed',
-        todayKey: server.todayKey || '',
-        dayState: server.dayState || null,
-      };
-    }
-    var li =
-      server.levelIndex != null && Number.isFinite(Number(server.levelIndex))
-        ? Math.min(19, Math.max(0, Math.floor(Number(server.levelIndex))))
-        : null;
-    if (li == null) {
-      return { ok: false, error: 'no_pick', todayKey: server.todayKey || '' };
-    }
-    var dayMode =
-      server.dayMode === 'heat' || server.dayMode === 'frontier'
-        ? server.dayMode
-        : server.brushMode
-          ? 'heat'
-          : 'frontier';
-    return {
-      ok: true,
-      todayKey: server.todayKey || '',
-      levelIndex: li,
-      pickedL: li + 1,
-      dayMode: dayMode,
-      frontierLevel: server.frontierLevel != null ? server.frontierLevel : null,
-      frontierL:
-        server.frontierL != null
-          ? server.frontierL
-          : server.frontierLevel != null
-            ? server.frontierLevel + 1
-            : null,
-      heatLevel: server.heatLevel != null ? server.heatLevel : null,
-      heatL:
-        server.heatL != null ? server.heatL : server.heatLevel != null ? server.heatLevel + 1 : null,
-      brushMode: dayMode === 'heat' || !!server.brushMode,
-      mode: server.mode || '',
-      reason: server.reason || '',
-      pickReason: server.pickReason || server.reason || '',
-      reasonText: server.reasonText || '',
-      enterBrush: !!server.enterBrush,
-      brushPoolMax: server.brushPoolMax != null ? server.brushPoolMax : null,
-      dayState: server.dayState || null,
-      heatAvgSecAtStart: server.heatAvgSecAtStart,
-      cohortLoaded: server.cohortLoaded,
-      cellsSummary: server.cellsSummary || null,
-      result: server.result || null,
-    };
-  }
-
-  function pickCardHtml(title, block) {
-    if (!block) {
-      return (
-        '<div class="jml-train-debug-card">' +
-        '<h3>' +
-        escapeHtml(title) +
-        '</h3><div class="meta">无数据</div></div>'
-      );
-    }
-    if (block.ok === false) {
-      return (
-        '<div class="jml-train-debug-card mismatch">' +
-        '<h3>' +
-        escapeHtml(title) +
-        '</h3><div class="big">—</div><div class="meta">' +
-        escapeHtml(block.error || 'failed') +
-        '<br/>todayKey=' +
-        escapeHtml(block.todayKey || '') +
-        '</div></div>'
-      );
-    }
-    var why =
-      block.reason === 'task_open_training'
-        ? '今日未完成四则的第一关'
-        : block.reason === 'task_arith_done'
-          ? '今日四则已完成，按优先级'
-          : block.reason === 'task_not_refreshed'
-            ? '今日未刷新任务，按优先级'
-            : block.reasonText || block.pickReason || block.reason || '';
-    return (
-      '<div class="jml-train-debug-card">' +
-      '<h3>' +
-      escapeHtml(title) +
-      '</h3><div class="big">L' +
-      escapeHtml(String(block.pickedL)) +
-      '</div><div class="meta">' +
-      escapeHtml(why) +
-      '<br/>来源 ' +
-      escapeHtml(block.taskSource || '') +
-      '<br/>todayKey=' +
-      escapeHtml(block.todayKey || '') +
-      '</div></div>'
-    );
-  }
-
-  function recentTrainingTableHtml(list) {
-    if (!list || !list.length) {
-      return '<div class="jml-report-empty">近期无 training 局</div>';
-    }
-    var rows = list
-      .map(function (r) {
-        var da = r.dayStateAfter ? JSON.stringify(r.dayStateAfter) : '—';
-        return (
-          '<tr>' +
-          '<td>' +
-          escapeHtml(r.iso || formatDateTime(r.ts)) +
-          '</td>' +
-          '<td>L' +
-          escapeHtml(String(r.L)) +
-          '</td>' +
-          '<td>' +
-          escapeHtml(r.cleared ? 'Y' : 'N') +
-          (r.abandoned ? ' /弃' : '') +
-          '</td>' +
-          '<td>' +
-          escapeHtml(String(!!r.runBrushMode)) +
-          '</td>' +
-          '<td>' +
-          escapeHtml(r.autoPickL != null ? 'L' + r.autoPickL : '—') +
-          ' → ' +
-          escapeHtml(r.pickedL != null ? 'L' + r.pickedL : '—') +
-          (r.manualOverride ? ' (手改)' : '') +
-          '</td>' +
-          '<td>' +
-          escapeHtml(r.pickReason || r.pickMode || '') +
-          '</td>' +
-          '<td>' +
-          escapeHtml(r.entrySource || '') +
-          '</td>' +
-          '<td><code style="font-size:10px;word-break:break-all;">' +
-          escapeHtml(da) +
-          '</code></td>' +
-          '</tr>'
-        );
-      })
-      .join('');
-    return (
-      '<div class="jml-train-debug-table-wrap"><table>' +
-      '<thead><tr>' +
-      '<th>时间</th><th>关</th><th>过</th><th>刷</th><th>自动→实打</th><th>reason</th><th>entrySource</th><th>dayStateAfter</th>' +
-      '</tr></thead><tbody>' +
-      rows +
-      '</tbody></table></div>'
-    );
-  }
-
-  function renderTrainDebugPanel(payload) {
-    var el = document.getElementById('jml-report-train-debug-body');
-    if (!el) return;
-    if (!payload) {
-      renderTrainDebugPlaceholder('无 Debug 数据');
-      return;
-    }
-    var server = summarizeServerPick(payload.server);
-
-    el.innerHTML =
-      '<div class="jml-train-debug">' +
-      '<p class="jml-train-debug-hint">训练默认关与每日任务四则顺序一致（与学员端 <code>/api/user/…/training/next-level</code> 同口径）。今天刷新过且还有未完成四则，取列表第一关；否则按优先级现算。</p>' +
-      '<div class="jml-train-debug-toolbar">' +
-      '<button type="button" class="jml-btn" id="jml-train-debug-refresh">重新拉取</button>' +
-      '<button type="button" class="jml-btn" id="jml-train-debug-copy">复制 JSON</button>' +
-      '<span class="jml-train-debug-copy-ok" id="jml-train-debug-copy-status" hidden>已复制</span>' +
-      '</div>' +
-      '<div class="jml-train-debug-cards">' +
-      pickCardHtml('服务器选关（学员端同口径）', server) +
-      '<div class="jml-train-debug-card"><h3>档案</h3><div class="meta">levelTrainingCurrentL=' +
-      escapeHtml(String(payload.levelTrainingCurrentL)) +
-      '</div></div>' +
-      '</div>' +
-      '<h3 class="jml-report-h3" style="margin:8px 0 4px;font-size:14px;">近期 training 局</h3>' +
-      recentTrainingTableHtml(payload.recentTraining) +
-      '<h3 class="jml-report-h3" style="margin:8px 0 4px;font-size:14px;">完整 JSON</h3>' +
-      '<pre class="jml-train-debug-pre" id="jml-train-debug-json">' +
-      escapeHtml(JSON.stringify(payload, null, 2)) +
-      '</pre>' +
-      '</div>';
-  }
-
-  function fetchAndRenderTrainDebug() {
-    var el = document.getElementById('jml-report-train-debug-body');
-    if (!state.selectedUsername) {
-      renderTrainDebugPlaceholder('请先选择学员');
-      return Promise.resolve();
-    }
-    if (el) {
-      el.innerHTML = '<div class="jml-report-empty">正在拉取训练选关…</div>';
-    }
-    return apiFetch(
-      '/api/admin/user/' +
-        encodeURIComponent(state.selectedUsername) +
-        '/training/next-level-debug'
-    )
-      .then(function (apiData) {
-        var server = apiData && apiData.server ? apiData.server : null;
-        if (
-          server &&
-          server.ok !== false &&
-          !server.reasonText &&
-          window.JmlStatsHeatmap &&
-          window.JmlStatsHeatmap.trainingNextLevelReasonText
-        ) {
-          server.reasonText = window.JmlStatsHeatmap.trainingNextLevelReasonText(
-            server.result || server,
-            getReportTrainingReasonLabels()
-          );
-        }
-        state.serverTrainingPick = server;
-        var payload = {
-          ok: true,
-          username: state.selectedUsername,
-          at: new Date().toISOString(),
-          apiAt: apiData && apiData.at,
-          note: apiData && apiData.note,
-          trainingDayMode: apiData && apiData.trainingDayMode,
-          levelTrainingCurrentLevel: apiData && apiData.levelTrainingCurrentLevel,
-          levelTrainingCurrentL: apiData && apiData.levelTrainingCurrentL,
-          server: server,
-          recentTraining: (apiData && apiData.recentTraining) || [],
-        };
-        state.trainDebugPayload = payload;
-        renderTrainDebugPanel(payload);
-        if (activeTabId() === 'stats') renderStatsPanel();
-      })
-      .catch(function (e) {
-        state.trainDebugPayload = null;
-        renderTrainDebugPlaceholder('拉取失败：' + (e.message || String(e)));
-      });
-  }
-
-  function loadTrainDebug(forceReloadStudent) {
-    if (!state.selectedUsername) {
-      renderTrainDebugPlaceholder('请先选择学员');
-      return Promise.resolve();
-    }
-    if (forceReloadStudent || state.loadedStudentUsername !== state.selectedUsername) {
-      var el = document.getElementById('jml-report-train-debug-body');
-      if (el) {
-        el.innerHTML = '<div class="jml-report-empty">正在加载学员数据…</div>';
-      }
-      // loadStudentData 成功后若仍在本 Tab 会用工作台预载或再拉 debug
-      return Promise.resolve(loadStudentData());
-    }
-    if (state.trainDebugPayload && !forceReloadStudent) {
-      renderTrainDebugPanel(state.trainDebugPayload);
-      return Promise.resolve();
-    }
-    return fetchAndRenderTrainDebug();
-  }
-
   function clearPanels() {
     state.runs = [];
     state.runsModeFilter = '';
@@ -1709,7 +1441,6 @@
     state.heatByCategory = {};
     state.heatmapFromServer = false;
     state.workspaceHasExtras = false;
-    state.trainDebugPayload = null;
     state.serverTrainingPick = null;
     state.serverCategoryNext = null;
     state.practiceAdvice = null;
@@ -1730,7 +1461,6 @@
     renderExpandWrongBook();
     renderStatsPanel();
     renderMonthlyReportPanel();
-    renderTrainDebugPlaceholder('请先选择学员');
   }
 
   function isAdminInProgressMonth(monthKey) {
@@ -2339,9 +2069,6 @@
     if (tab === 'runs') return hasStudentRuns(username);
     if (tab === 'wrong' || tab === 'expand-wrong') return hasStudentUserDetail(username);
     if (tab === 'task-history') return hasStudentPracticeAdvice(username);
-    if (tab === 'train-debug') {
-      return hasStudentStatsCore(username);
-    }
     // stats 及其他个人 tab：有热图/agg 即可先画
     return hasStudentStatsCore(username);
   }
@@ -2393,10 +2120,6 @@
         tryAdoptStudentBagCache(username);
       }
       return loadStudentData({ parts: 'practicePlan' });
-    }
-    if (tab === 'train-debug') {
-      if (state.trainDebugPayload) return Promise.resolve();
-      return fetchAndRenderTrainDebug();
     }
     return Promise.resolve();
   }
@@ -2558,7 +2281,6 @@
       workspaceHasExtras: !!state.workspaceHasExtras,
       practiceAdvice: state.practiceAdvice,
       practiceAdviceError: state.practiceAdviceError || '',
-      trainDebugPayload: state.trainDebugPayload,
       serverTrainingPick: state.serverTrainingPick,
       serverCategoryNext: state.serverCategoryNext,
     };
@@ -2620,7 +2342,6 @@
     state.practiceAdvice = bag.practiceAdvice || null;
     state.practiceAdviceError = bag.practiceAdviceError || '';
     state.practiceAdviceLoading = false;
-    state.trainDebugPayload = bag.trainDebugPayload || null;
     state.serverTrainingPick = bag.serverTrainingPick || null;
     state.serverCategoryNext = bag.serverCategoryNext || null;
     state.loadedStudentUsername = bag.username || '';
@@ -2834,17 +2555,6 @@
       gotExtra = true;
       if (train.server) {
         state.serverTrainingPick = attachTrainingPickReasonText(train.server);
-        state.trainDebugPayload = {
-          ok: true,
-          username: u,
-          at: train.at || data.at,
-          note: train.note,
-          trainingDayMode: train.trainingDayMode,
-          levelTrainingCurrentLevel: train.levelTrainingCurrentLevel,
-          levelTrainingCurrentL: train.levelTrainingCurrentL,
-          server: state.serverTrainingPick,
-          recentTraining: train.recentTraining || [],
-        };
       }
     }
 
@@ -2891,7 +2601,6 @@
     if (tab === 'runs') return 'runs';
     if (tab === 'wrong' || tab === 'expand-wrong') return 'user';
     if (tab === 'task-history') return 'practicePlan';
-    if (tab === 'train-debug') return 'core,practicePlan,trainingNext';
     // stats 默认：热图+折线+任务单+特殊选关；不含 runs / trainingNext
     return 'core,practicePlan,categoryNext';
   }
@@ -2955,14 +2664,6 @@
     }
     if (tab === 'task-history') {
       renderTaskHistoryPanel();
-      return;
-    }
-    if (tab === 'train-debug') {
-      if (state.trainDebugPayload) {
-        renderTrainDebugPanel(state.trainDebugPayload);
-      } else {
-        void fetchAndRenderTrainDebug();
-      }
       return;
     }
     if (tab === 'monthly-report') {
@@ -3060,8 +2761,6 @@
         }
         if (activeTabId() === 'stats') {
           renderStatsPanel();
-        } else if (activeTabId() === 'train-debug' && state.trainDebugPayload) {
-          renderTrainDebugPanel(state.trainDebugPayload);
         }
       })
       .catch(function (e) {
@@ -3385,7 +3084,6 @@
     if (swapUser || (force && wantsCore)) {
       state.serverTrainingPick = null;
       state.serverCategoryNext = null;
-      state.trainDebugPayload = null;
       state.workspaceHasExtras = false;
       state.selectionHint = null;
       state.heat = null;
@@ -3422,9 +3120,6 @@
         applyStudentWorkspaceCore(data, u);
         state.practiceAdviceLoading = false;
         renderActiveStudentPanels();
-        if (activeTabId() === 'train-debug' && state.trainDebugPayload) {
-          renderTrainDebugPanel(state.trainDebugPayload);
-        }
       })
       .catch(function (e) {
         if (isFetchAbortError(e)) return;
@@ -4257,7 +3952,7 @@
       var modeLabel = isBrush ? rt('stats.heat.mode.brush') : rt('stats.heat.mode.daily');
       return formatCategoryNextBadgeHtml('L' + (recK + 1), modeLabel, rt('stats.heat.legend.recommend'));
     }
-    return formatCategoryNextPendingHtml('见「训练选关 Debug」');
+    return formatCategoryNextPendingHtml('');
   }
 
   function formatCategoryNextBadgeHtml(levelLabel, modeLabel, title) {
@@ -4987,39 +4682,6 @@
       reportLangBtn.dataset.bound = '1';
       reportLangBtn.addEventListener('click', function () {
         toggleReportLang();
-      });
-    }
-    var trainDebugBody = document.getElementById('jml-report-train-debug-body');
-    if (trainDebugBody && !trainDebugBody.dataset.debugBound) {
-      trainDebugBody.dataset.debugBound = '1';
-      trainDebugBody.addEventListener('click', function (ev) {
-        var t = ev.target;
-        if (!t || !t.id) return;
-        if (t.id === 'jml-train-debug-refresh') {
-          void loadTrainDebug(true);
-          return;
-        }
-        if (t.id === 'jml-train-debug-copy') {
-          var text = state.trainDebugPayload
-            ? JSON.stringify(state.trainDebugPayload, null, 2)
-            : '';
-          var status = document.getElementById('jml-train-debug-copy-status');
-          function showOk() {
-            if (!status) return;
-            status.hidden = false;
-            setTimeout(function () {
-              status.hidden = true;
-            }, 1600);
-          }
-          if (!text) return;
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(showOk).catch(function () {
-              window.prompt('复制以下 JSON', text);
-            });
-          } else {
-            window.prompt('复制以下 JSON', text);
-          }
-        }
       });
     }
     var monthlyBody = document.getElementById('jml-report-monthly-body');

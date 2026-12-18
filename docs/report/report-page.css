@@ -117,12 +117,6 @@
   background: #fff;
 }
 
-.jml-report-hint {
-  font-size: 12px;
-  color: #78909c;
-  margin-bottom: 12px;
-}
-
 .jml-tabs {
   display: flex;
   flex-wrap: nowrap;
