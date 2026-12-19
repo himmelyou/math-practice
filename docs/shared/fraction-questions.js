@@ -1,6 +1,8 @@
 /**
  * 分数运算打印出题 F1–F4 + X 混合卷（仅管理端习题纸）
  * F1–F4 每页 24 题：上段 12 + 下段 12；段内左右各 6。
+ * F4 乘：3 整×分、3 分×整、4 分×分(对角可约)、2 含带分数。
+ * F4 除：3 分÷整、3 整÷真分、4 分÷分(可约)、2 ÷带分数。
  * X：线下混合卷两页，约分/比大小/加减/乘法/除法各 8（加减为同分母 4 + 异分母 4）。
  */
 (function (global) {
@@ -422,69 +424,222 @@
     });
   }
 
-  function maybeMixedMul() {
-    if (Math.random() < 0.3) return pickMixedVal();
-    return Math.random() < 0.5 ? pickProperVal() : pickImproperVal();
+  /** 真分数，题面已最简；可选「与某数互素」 */
+  function pickProperValCapped(dMax) {
+    var d = randomInt(2, dMax || 12);
+    return { kind: "p", n: pickCoprimeProper(d), d: d };
   }
 
+  /**
+   * 造一对可对角约分的真分数 (n1/d1)×(n2/d2)：
+   * gcd(n1,d2)>1 或 gcd(n2,d1)>1；题面两侧已最简；分母≤12。
+   */
+  function makeCancelProperPair() {
+    var t;
+    for (t = 0; t < 80; t += 1) {
+      var g1 = randomInt(2, 5);
+      var g2 = Math.random() < 0.55 ? randomInt(2, 4) : 1;
+      var n1p = randomInt(1, 5);
+      var d2p = randomInt(2, 6);
+      if (gcd(n1p, d2p) !== 1) continue;
+      var n1 = n1p * g1;
+      var d2 = d2p * g1;
+      if (d2 > 12 || n1 >= d2) continue;
+      var n2p = randomInt(1, 5);
+      var d1p = randomInt(2, 6);
+      if (g2 > 1 && gcd(n2p, d1p) !== 1) continue;
+      var n2 = n2p * g2;
+      var d1 = d1p * g2;
+      if (d1 > 12 || n2 >= d1) continue;
+      if (gcd(n1, d1) !== 1 || gcd(n2, d2) !== 1) continue;
+      if (gcd(n1, d2) === 1 && gcd(n2, d1) === 1) continue;
+      if (n1 * n2 > 120 || d1 * d2 > 96) continue;
+      return {
+        A: { kind: "p", n: n1, d: d1 },
+        B: { kind: "p", n: n2, d: d2 },
+      };
+    }
+    return {
+      A: { kind: "p", n: 2, d: 3 },
+      B: { kind: "p", n: 3, d: 4 },
+    };
+  }
+
+  /**
+   * 除法 A÷B 化乘倒数后可约：A、B 真分数最简；
+   * gcd(A.n,B.n)>1 或 gcd(B.d,A.d)>1。
+   */
+  function makeCancelDivProperPair() {
+    var t;
+    for (t = 0; t < 80; t += 1) {
+      var g = randomInt(2, 5);
+      var anp = randomInt(1, 4);
+      var bnp = randomInt(1, 4);
+      if (gcd(anp, bnp) !== 1) continue;
+      var an = anp * g;
+      var bn = bnp * g;
+      if (an + 1 > 12 || bn + 1 > 12) continue;
+      var ad = randomInt(an + 1, 12);
+      if (gcd(an, ad) !== 1) continue;
+      var bd = randomInt(bn + 1, 12);
+      if (gcd(bn, bd) !== 1) continue;
+      if (an * bd > 120 || ad * bn > 96) continue;
+      return {
+        A: { kind: "p", n: an, d: ad },
+        B: { kind: "p", n: bn, d: bd },
+      };
+    }
+    return {
+      A: { kind: "p", n: 4, d: 5 },
+      B: { kind: "p", n: 2, d: 3 },
+    };
+  }
+
+  function mulHasCrossCancel(A, B) {
+    return gcd(toImproper(A), B.d) > 1 || gcd(toImproper(B), A.d) > 1;
+  }
+
+  function divHasCrossCancel(A, B) {
+    // A÷B → (a/ad)×(bd/bn)
+    var an = toImproper(A);
+    var ad = A.d;
+    var bn = toImproper(B);
+    var bd = B.d;
+    return gcd(an, bn) > 1 || gcd(bd, ad) > 1;
+  }
+
+  /**
+   * F4 乘法 12 题：3 整数×分、3 分×整数、4 分×分(可约)、2 含带分数。
+   * X 卷 takeN 8 题时同池洗牌截取。
+   */
   function buildMul() {
-    var iInt = 0;
+    var kinds = shuffleArray([0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 3]);
+    var ki = 0;
     return fillSection(SECTION_SIZE, function (list, seen) {
-      var wantInt = iInt < 6;
-      var A = maybeMixedMul();
+      if (ki >= kinds.length) return;
+      var kind = kinds[ki];
+      var k;
+      var A;
+      var B;
+      var pair;
       var resN;
       var resD;
       var html;
-      if (wantInt) {
-        var k = randomInt(2, 9);
+      var item;
+      var guard;
+      if (kind === 0) {
+        k = randomInt(2, 9);
+        A = Math.random() < 0.75 ? pickProperValCapped(12) : pickImproperVal();
+        if (A.kind === "i" && toImproper(A) * k > 200) return;
+        resN = toImproper(A) * k;
+        resD = A.d;
+        html = k + " × " + renderOperand(A) + " =";
+      } else if (kind === 1) {
+        k = randomInt(2, 9);
+        A = Math.random() < 0.75 ? pickProperValCapped(12) : pickImproperVal();
+        if (A.kind === "i" && toImproper(A) * k > 200) return;
         resN = toImproper(A) * k;
         resD = A.d;
         html = renderOperand(A) + " × " + k + " =";
-      } else {
-        var B = maybeMixedMul();
+      } else if (kind === 2) {
+        pair = makeCancelProperPair();
+        A = pair.A;
+        B = pair.B;
+        if (!mulHasCrossCancel(A, B)) return;
         resN = toImproper(A) * toImproper(B);
         resD = A.d * B.d;
         html = renderOperand(A) + " × " + renderOperand(B) + " =";
+      } else {
+        guard = 0;
+        do {
+          guard += 1;
+          if (Math.random() < 0.55) {
+            A = pickMixedVal();
+            k = randomInt(2, 6);
+            if (toImproper(A) * k > 180) continue;
+            resN = toImproper(A) * k;
+            resD = A.d;
+            html = renderOperand(A) + " × " + k + " =";
+            break;
+          }
+          A = pickMixedVal();
+          B = pickProperValCapped(10);
+          if (toImproper(A) * toImproper(B) > 200 || A.d * B.d > 96) continue;
+          resN = toImproper(A) * toImproper(B);
+          resD = A.d * B.d;
+          html = renderOperand(A) + " × " + renderOperand(B) + " =";
+          break;
+        } while (guard < 40);
+        if (guard >= 40) return;
       }
-      var item = q(html, valueHtml(resN, resD), valueText(resN, resD), "乘法");
-      if (uniquePush(list, item, html, seen) && wantInt) iInt += 1;
+      item = q(html, valueHtml(resN, resD), valueText(resN, resD), "乘法");
+      if (uniquePush(list, item, html, seen)) ki += 1;
     });
   }
 
+  /**
+   * F4 除法 12 题：3 分÷整、3 整÷真分、4 分÷分(可约)、2 ÷带分数。
+   */
   function buildDiv() {
-    var kinds = [];
-    var i;
-    for (i = 0; i < 4; i += 1) kinds.push(0, 1, 2);
-    kinds = shuffleArray(kinds);
+    var kinds = shuffleArray([0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 3]);
     var ki = 0;
     return fillSection(SECTION_SIZE, function (list, seen) {
-      var kind = kinds[Math.min(ki, kinds.length - 1)];
+      if (ki >= kinds.length) return;
+      var kind = kinds[ki];
       var A;
       var B;
-      var html;
+      var k;
+      var pair;
       var resN;
       var resD;
-      var k;
+      var html;
+      var item;
+      var guard;
       if (kind === 0) {
-        A = maybeMixedMul();
+        A = Math.random() < 0.7 ? pickProperValCapped(12) : pickImproperVal();
         k = randomInt(2, 9);
         resN = toImproper(A);
         resD = A.d * k;
         html = renderOperand(A) + " ÷ " + k + " =";
       } else if (kind === 1) {
         k = randomInt(2, 9);
-        B = pickProperVal();
+        B = pickProperValCapped(12);
         resN = k * B.d;
         resD = B.n;
         html = k + " ÷ " + renderOperand(B) + " =";
-      } else {
-        A = maybeMixedMul();
-        B = pickProperVal();
+      } else if (kind === 2) {
+        pair = makeCancelDivProperPair();
+        A = pair.A;
+        B = pair.B;
+        if (!divHasCrossCancel(A, B)) return;
         resN = toImproper(A) * B.d;
         resD = A.d * B.n;
+        if (resN > 200 || resD > 96) return;
         html = renderOperand(A) + " ÷ " + renderOperand(B) + " =";
+      } else {
+        guard = 0;
+        do {
+          guard += 1;
+          B = pickMixedVal();
+          if (toImproper(B) > 30) continue;
+          if (Math.random() < 0.5) {
+            k = randomInt(2, 9);
+            resN = k * B.d;
+            resD = toImproper(B);
+            if (resN > 200) continue;
+            html = k + " ÷ " + renderOperand(B) + " =";
+            break;
+          }
+          A = pickProperValCapped(10);
+          resN = toImproper(A) * B.d;
+          resD = A.d * toImproper(B);
+          if (resN > 200 || resD > 120) continue;
+          html = renderOperand(A) + " ÷ " + renderOperand(B) + " =";
+          break;
+        } while (guard < 40);
+        if (guard >= 40) return;
       }
-      var item = q(html, valueHtml(resN, resD), valueText(resN, resD), "除法");
+      item = q(html, valueHtml(resN, resD), valueText(resN, resD), "除法");
       if (uniquePush(list, item, html, seen)) ki += 1;
     });
   }
