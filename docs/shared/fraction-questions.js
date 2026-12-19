@@ -1,6 +1,7 @@
 /**
  * 分数运算打印出题 F1–F4 + X 混合卷（仅管理端习题纸）
  * F1–F4 每页 24 题：上段 12 + 下段 12；段内左右各 6。
+ * F2 比大小：3 同分母、3 同分子、4 通分型、2 基准(对1/2或对1)；题面最简真分数；无等号。
  * F4 乘：3 整×分、3 分×整、4 分×分(对角可约)、2 含带分数。
  * F4 除：3 分÷整、3 整÷真分、4 分÷分(可约)、2 ÷带分数。
  * X：线下混合卷两页，约分/比大小/加减/乘法/除法各 8（加减为同分母 4 + 异分母 4）。
@@ -292,23 +293,114 @@
     });
   }
 
+  /**
+   * F2 比大小 12 题：3 同分母、3 同分子、4 通分型、2 基准；
+   * 题面真分数最简；答案仅 > / <（无 =）。X 卷 takeN 8 同池截取。
+   */
   function buildCompare() {
+    var kinds = shuffleArray([0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 3]);
+    var ki = 0;
     return fillSection(SECTION_SIZE, function (list, seen) {
-      var A = { n: 0, d: pickDen() };
-      var B = { n: 0, d: pickDen() };
-      A.n = pickProper(A.d);
-      B.n = pickProper(B.d);
+      if (ki >= kinds.length) return;
+      var kind = kinds[ki];
+      var A;
+      var B;
+      var d;
+      var n;
+      var dens;
+      var d1;
+      var d2;
+      var n1;
+      var n2;
+      var left;
+      var right;
+      var mark;
+      var html;
+      var guard;
+      var aHalf;
+      var bHalf;
+
+      if (kind === 0) {
+        d = randomInt(3, 12);
+        n1 = pickCoprimeProper(d);
+        n2 = pickCoprimeProper(d);
+        if (n1 === n2) return;
+        A = { n: n1, d: d };
+        B = { n: n2, d: d };
+      } else if (kind === 1) {
+        n = randomInt(1, 5);
+        d1 = randomInt(n + 1, 12);
+        d2 = randomInt(n + 1, 12);
+        if (d1 === d2 || !isLowest(n, d1) || !isLowest(n, d2)) return;
+        A = { n: n, d: d1 };
+        B = { n: n, d: d2 };
+      } else if (kind === 2) {
+        dens = Math.random() < 0.65 ? densRelated() : densGeneral();
+        if (dens[0] === dens[1]) return;
+        A = { n: pickCoprimeProper(dens[0]), d: dens[0] };
+        B = { n: pickCoprimeProper(dens[1]), d: dens[1] };
+        if (A.n === B.n) return;
+        if (A.n === A.d - 1 && B.n === B.d - 1) return;
+        left = A.n * B.d;
+        right = B.n * A.d;
+        if (left === right) return;
+        aHalf = A.n * 2 - A.d;
+        bHalf = B.n * 2 - B.d;
+        if (aHalf * bHalf < 0) return;
+        if (aHalf === 0 || bHalf === 0) return;
+      } else if (Math.random() < 0.55) {
+        /* 分居 1/2 两侧 */
+        guard = 0;
+        A = null;
+        do {
+          guard += 1;
+          dens = densGeneral();
+          d1 = dens[0];
+          d2 = dens[1];
+          if (d1 < 4 || d2 < 4) continue;
+          n1 = randomInt(1, Math.floor((d1 - 1) / 2));
+          n2 = randomInt(Math.floor(d2 / 2) + 1, d2 - 1);
+          if (!isLowest(n1, d1) || !isLowest(n2, d2)) continue;
+          if (n1 * 2 >= d1 || n2 * 2 <= d2) continue;
+          A = { n: n1, d: d1 };
+          B = { n: n2, d: d2 };
+          if (Math.random() < 0.5) {
+            var swap = A;
+            A = B;
+            B = swap;
+          }
+          break;
+        } while (guard < 50);
+        if (!A) return;
+      } else {
+        /* 都接近 1：比「离 1 多远」 */
+        d1 = randomInt(3, 12);
+        d2 = randomInt(3, 12);
+        if (d1 === d2) return;
+        A = { n: d1 - 1, d: d1 };
+        B = { n: d2 - 1, d: d2 };
+      }
+
+      if (!isLowest(A.n, A.d) || !isLowest(B.n, B.d)) return;
       if (A.n === B.n && A.d === B.d) return;
-      var left = A.n * B.d;
-      var right = B.n * A.d;
-      var mark = left === right ? "=" : left > right ? ">" : "<";
-      var html = fracHtml(A.n, A.d) + ' <span class="jml-ws-frac-blank">____</span> ' + fracHtml(B.n, B.d);
-      uniquePush(
-        list,
-        q(html, mark, mark, "比大小"),
-        A.n + "/" + A.d + mark + B.n + "/" + B.d,
-        seen
-      );
+      left = A.n * B.d;
+      right = B.n * A.d;
+      if (left === right) return;
+      mark = left > right ? ">" : "<";
+      html =
+        fracHtml(A.n, A.d) +
+        ' <span class="jml-ws-frac-blank">____</span> ' +
+        fracHtml(B.n, B.d);
+      if (
+        uniquePush(
+          list,
+          q(html, mark, mark, "比大小"),
+          A.n + "/" + A.d + mark + B.n + "/" + B.d,
+          seen
+        )
+      ) {
+        ki += 1;
+      }
     });
   }
 
