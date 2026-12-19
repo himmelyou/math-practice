@@ -54,6 +54,30 @@
       .replace(/"/g, '&quot;');
   }
 
+  /**
+   * 打印用题面：计算填空只留空，去掉屏幕题常用的「?」。
+   * - 「1/? = 0.25」→「1/____ = 0.25」
+   * - 「3 + 4 = ?」→「3 + 4 =」
+   */
+  function printifyCalcPrompt(text) {
+    var s = String(text == null ? '' : text);
+    s = s.replace(/\/[?？](?=\s*[=＝])/g, '/____');
+    s = s.replace(/\s*[=＝]\s*[?？]\s*$/g, ' =');
+    s = s.replace(/\s*[?？]\s*$/g, '');
+    return s;
+  }
+
+  function promptPlainText(q) {
+    if (q && q.promptHtml) {
+      return String(q.promptHtml).replace(/<[^>]+>/g, '');
+    }
+    return String((q && q.prompt) || '');
+  }
+
+  function promptEndsWithEquals(q) {
+    return /[=＝]\s*$/.test(promptPlainText(q));
+  }
+
   function getWorksheetMode() {
     var el = document.getElementById('jml-ws-mode');
     var mode = el ? String(el.value || 'expandBrackets') : 'expandBrackets';
@@ -110,7 +134,7 @@
       }
       var q = ar.buildQuestion(level);
       return {
-        prompt: q.text || '',
+        prompt: printifyCalcPrompt(q.text || ''),
         answer: q.answer != null ? String(q.answer) : '',
         compact: level >= 14,
       };
@@ -122,7 +146,7 @@
       }
       var dq = dec.buildQuestion(level);
       return {
-        prompt: dq.text || '',
+        prompt: printifyCalcPrompt(dq.text || dq.prompt || ''),
         answer: dq.answer != null ? String(dq.answer) : '',
         compact: false,
       };
@@ -228,11 +252,10 @@
         promptInnerHtml(q) +
         '</span>';
       if (showAnswers) {
+        var ansSep =
+          q.section === '比大小' || promptEndsWithEquals(q) ? ' ' : ' = ';
         html +=
-          '<span class="jml-ws-ans">' +
-          (q.section === '比大小' ? ' ' : ' = ') +
-          answerInnerHtml(q) +
-          '</span>';
+          '<span class="jml-ws-ans">' + ansSep + answerInnerHtml(q) + '</span>';
       }
       html += '</div>';
       if (!showAnswers) {
