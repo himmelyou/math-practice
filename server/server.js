@@ -3420,7 +3420,8 @@ app.delete("/api/user/:username/wrong-answers", requireStudentAuth, ensureOwnDat
 });
 
 /**
- * 错题练习结算：删除做对的条目；sessionCompleted 时将每日任务错题本记为成功（完成一次即可）。
+ * 错题练习结算：删除做对的条目；sessionCompleted 时将每日任务错题本记为成功（完成一次即可），
+ * 并更新 lastGameTs（错题练习不写 runs，否则概览「最后上线」会漏记）。
  */
 /** 旧版因倍 Y1/Y2 二选一错题（题型已改为填空，练习池淘汰） */
 function isLegacyFmY12ChoiceWrong(entry) {
@@ -3460,9 +3461,17 @@ app.post("/api/user/:username/wrong-answers/resolve-practice", requireStudentAut
   let purgedLegacy = 0;
   if (sessionCompleted) {
     purgedLegacy = purgeLegacyFmY12ChoiceWrongs(u);
+    // 错题练习不进 runs，但算一次正式练习；对齐概览「最后上线 / 断练」
+    const nowTs = Date.now();
+    if (nowTs >= (Number(u.lastGameTs) || 0)) {
+      u.lastGameTs = nowTs;
+    }
   }
   trimWrongAnswersStore(u);
   writeJson(USERS_FILE, data);
+  if (sessionCompleted) {
+    syncAdminUsersIndexFromUser(u);
+  }
   let advice = null;
   if (sessionCompleted) {
     try {
