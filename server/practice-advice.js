@@ -60,8 +60,12 @@
   }
 
   function resolveModePrior(modeId, grade, levelIndex) {
-    if (Curriculum && curriculumOverlay) {
-      return Curriculum.modePrior(curriculumOverlay, modeId, grade, levelIndex);
+    var cfg = curriculumOverlay;
+    if (!cfg && Curriculum && typeof Curriculum.normalize === "function") {
+      cfg = Curriculum.normalize({});
+    }
+    if (Curriculum && cfg && typeof Curriculum.modePrior === "function") {
+      return Curriculum.modePrior(cfg, modeId, grade, levelIndex);
     }
     if (Modes && typeof Modes.modeCurriculumPrior === "function") {
       return Modes.modeCurriculumPrior(modeId, grade, levelIndex);
@@ -166,41 +170,18 @@
   }
 
   function curriculumPrior(grade, levelIndex) {
-    if (Curriculum && curriculumOverlay) {
-      var fromCfg = Curriculum.arithPrior(curriculumOverlay, grade, levelIndex);
+    // 权威：管理端课表（本轮 overlay）；无则退回内置 DEFAULT（与「恢复默认」同源）
+    var cfg = curriculumOverlay;
+    if (!cfg && Curriculum && typeof Curriculum.normalize === "function") {
+      cfg = Curriculum.normalize({});
+    }
+    if (Curriculum && cfg && typeof Curriculum.arithPrior === "function") {
+      var fromCfg = Curriculum.arithPrior(cfg, grade, levelIndex);
       if (fromCfg === "blocked") return "ahead"; // 四则进度外：展示/洞逻辑按超前，并由 row.blocked 剔除
       return fromCfg;
     }
-    var L = clampLevel(levelIndex) + 1;
     if (grade === null || grade === undefined || grade === "") return "unknown";
-    var g = Number(grade);
-    if (!Number.isInteger(g) || g < 0 || g > 13) return "unknown";
-    if (L === 19) {
-      if (g < 5) return "ahead";
-      if (g === 5) return "current";
-      return "learned";
-    }
-    if (g === 0) return L <= 4 ? "current" : "ahead";
-    if (g === 1) {
-      if (L <= 6) return "learned";
-      if (L <= 9) return "current";
-      return "ahead";
-    }
-    if (g === 2) {
-      if (L <= 9) return "learned";
-      if (L <= 11) return "current";
-      if (L === 12) return "learned";
-      return "ahead";
-    }
-    if (g === 3) {
-      if (L <= 12) return "learned";
-      return "ahead";
-    }
-    if (g === 4) {
-      if (L <= 14) return "learned";
-      return "current";
-    }
-    return "learned";
+    return "unknown";
   }
 
   function arithRowBlocked(levelIndex) {

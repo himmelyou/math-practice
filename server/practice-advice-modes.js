@@ -1,7 +1,13 @@
 /**
  * 多模式入队：年级先验、槽位预算、模式元数据（供 practice-advice.js）。
- * modeCurriculumPrior 为无管理端配置时的硬编码回退；有 curriculum settings 时以配置为准。
+ * modeCurriculumPrior：无本轮课表时退回 curriculum-settings 内置 DEFAULT（与管理端「恢复默认」同源）。
  */
+var CurriculumSettings = null;
+try {
+  CurriculumSettings = require("../docs/shared/curriculum-settings");
+} catch (eCur) {
+  CurriculumSettings = null;
+}
 /** 简→难；质数合数并入因倍 Y0（五年级起），不再单独占特殊序；拆括号末位 */
 var SPECIAL_ORDER = ["perfectSquare", "divisibility", "factorsMultiples", "expandBrackets"];
 
@@ -88,88 +94,21 @@ function modeLevelLabel(modeId, levelIndex) {
 }
 
 /**
- * @returns {"learned"|"current"|"ahead"|"blocked"}
- * blocked = 该年级暂不推
+ * @returns {"learned"|"current"|"ahead"|"blocked"|"unknown"}
+ * blocked = 进度外或该档不存在；任务侧 prior 以管理端课表为准。
+ * primeComposite 单池：对齐因倍 Y0（levelIndex=-1）。
  */
 function modeCurriculumPrior(modeId, grade, levelIndex) {
-  var g = Number(grade);
-  if (!Number.isInteger(g) || g < 0 || g > 13) return "blocked";
-  var L = Math.floor(Number(levelIndex) || 0) + 1;
-
-  /**
-   * 小数：D1=三年级，D2–D3=四年级，D4–D6=五年级。
-   * ≤2 暂不；≥6 全已学。
-   */
-  if (modeId === "decimal") {
-    if (g <= 2) return "blocked";
-    if (g === 3) return L === 1 ? "current" : "ahead";
-    if (g === 4) {
-      if (L === 1) return "learned";
-      if (L <= 3) return "current";
-      return "ahead";
-    }
-    if (g === 5) {
-      if (L <= 3) return "learned";
-      return "current";
-    }
-    return "learned";
+  if (!CurriculumSettings || typeof CurriculumSettings.normalize !== "function") {
+    return "blocked";
   }
-
+  var cfg = CurriculumSettings.normalize({});
   if (modeId === "primeComposite") {
-    if (g < 5) return "blocked";
-    return "learned";
+    return CurriculumSettings.modePrior(cfg, "factorsMultiples", grade, -1);
   }
-
-  /**
-   * 平方：任务侧只主推 L1；L2+ 按超前（系统不开新，自己玩过且仍黄橙才推）。
-   * 模式内梯子仍可自行开 L2+，不受此先验影响。
-   */
-  if (modeId === "perfectSquare") {
-    if (g <= 1) return "blocked";
-    if (L === 1) return g === 2 ? "current" : "learned";
-    return "ahead";
-  }
-
-  if (modeId === "divisibility") {
-    if (g <= 2) return "blocked";
-    if (g === 3) return L <= 2 ? "current" : "ahead";
-    if (g === 4) {
-      if (L <= 3) return "learned";
-      return "current";
-    }
-    return "learned";
-  }
-
-  if (modeId === "factorsMultiples") {
-    /** Y0 质数合数：levelIndex=-1 → L=0；五年级起，不挡四年级推 Y1+ */
-    if (L === 0) {
-      if (g < 5) return "blocked";
-      return "learned";
-    }
-    if (g <= 2) return "blocked";
-    if (g === 3) return L <= 2 ? "current" : "ahead";
-    if (g === 4) {
-      if (L <= 4) return "learned";
-      return "current";
-    }
-    return "learned";
-  }
-
-  /**
-   * 拆括号：每档一个同步年级——L1=4、L2=5、L3=6、L4=L5=7。
-   * 低于同步=超前，等于=同步，高于=已学；学前–3 整线暂不。
-   */
-  if (modeId === "expandBrackets") {
-    if (g <= 3) return "blocked";
-    var syncByL = { 1: 4, 2: 5, 3: 6, 4: 7, 5: 7 };
-    var sync = syncByL[L];
-    if (sync == null) return "blocked";
-    if (g < sync) return "ahead";
-    if (g === sync) return "current";
-    return "learned";
-  }
-
-  return "blocked";
+  var lv = Math.floor(Number(levelIndex));
+  if (!Number.isFinite(lv)) lv = 0;
+  return CurriculumSettings.modePrior(cfg, modeId, grade, lv);
 }
 
 function modeAllowed(modeId, grade) {
