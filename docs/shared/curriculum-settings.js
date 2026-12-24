@@ -62,9 +62,10 @@
       row("L14", 13, 3, false, "两位乘一位的逆运算", "Inverse of two-digit times one-digit"),
       row("L15", 14, 3, false, "不带括号的四则运算", "Four operations without parentheses"),
       row("L16", 15, 3, false, "带括号的四则运算", "Four operations with parentheses"),
-      row("L17", 16, 4, false, "最高四位数加减", "Up to four-digit addition and subtraction"),
-      row("L18", 17, 4, false, "三位数 ×2/5/25/125", "Three-digit ×2/5/25/125 shortcuts"),
-      row("L19", 18, 4, false, "巧算括号", "Clever brackets / distributive shortcuts"),
+      row("L17", 16, 2, false, "三位数减两位数", "Three-digit minus two-digit"),
+      row("L18", 17, 4, false, "最高四位数加减", "Up to four-digit addition and subtraction"),
+      row("L19", 18, 4, false, "三位数 ×2/5/25/125", "Three-digit ×2/5/25/125 shortcuts"),
+      row("L20", 19, 4, false, "巧算括号", "Clever brackets / distributive shortcuts"),
     ],
     decimal: [
       row("D1", 0, 3, false, "一位小数与整数混合加减", "1-decimal mixed with integers"),

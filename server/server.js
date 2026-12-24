@@ -40,6 +40,7 @@ const {
 } = require("./mode-next-level");
 const { createRunsStore } = require("./runs-store");
 const { createPracticePlanStore } = require("./practice-plan-store");
+const { createArithHiddenIndexShift } = require("./arith-hidden-index-shift");
 const { createMonthlyReportStore } = require("./monthly-report-store");
 const { createMonthlyReportBuilder } = require("./monthly-report-builder");
 const { createMonthlySnapshotStore } = require("./monthly-snapshot-store");
@@ -94,7 +95,7 @@ const WRONG_ANSWER_MODES = new Set([
 const WRONG_ANSWER_LEVEL_MAX = {
   survival: 15, // 闯关/生存公开档顶 L16
   level: 15,
-  training: 19, // 训练含隐藏档至 L20
+  training: 19, // 训练含隐藏档至 L20（index 19）
   decimal: 5,
   perfectSquare: 3,
   divisibility: 4,
@@ -626,6 +627,21 @@ const practicePlanStore = createPracticePlanStore({
   dataDir: DATA_DIR,
   readJson,
   writeJson,
+});
+const arithHiddenIndexShift = createArithHiddenIndexShift({
+  fs,
+  path,
+  readJson,
+  writeJson,
+  runsStore,
+  USERS_FILE,
+  SETTINGS_FILE,
+  DATA_DIR,
+  readAdminMeta,
+  writeAdminMeta,
+  practicePlanStore,
+  cohortFile: COHORT_LEVEL_STATS_FILE,
+  ADMIN_META_FILE,
 });
 const monthlyReportStore = createMonthlyReportStore({
   dataDir: DATA_DIR,
@@ -1867,8 +1883,8 @@ function computeHeatmapL16PassedFromRuns(runs) {
   );
 }
 
-/** 训练内容天花板 index（L19 已上线=18；与 JmlArithmetic.CONTENT_MAX_INDEX 同步） */
-const TRAINING_CONTENT_MAX_INDEX = 18;
+/** 训练内容天花板 index（L20 已上线=19；与 JmlArithmetic.CONTENT_MAX_INDEX 同步） */
+const TRAINING_CONTENT_MAX_INDEX = 19;
 /** unlockedMax 可记到 L20 全通位 */
 const TRAINING_UNLOCK_CAP = SURVIVAL_UNLOCK_L16_INDEX + 5; // 15+5=20
 
@@ -4457,6 +4473,23 @@ app.post("/api/admin/maintenance/backfill-training-l17-unlock", (req, res) => {
     return res.status(500).json({
       ok: false,
       error: "回填失败：" + (e && e.message ? e.message : String(e)),
+    });
+  }
+});
+
+/** 维护：四则隐藏档下标后移（旧 L17–L19 → 新 L18–L20）。默认 dry-run。 */
+app.post("/api/admin/maintenance/shift-arith-hidden-index", (req, res) => {
+  if (!checkAdminPin(req)) {
+    return res.status(403).json({ ok: false, error: "需要管理员口令" });
+  }
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const dryRun = !(body.dryRun === false || body.apply === true);
+  try {
+    return res.json(arithHiddenIndexShift.run({ dryRun }));
+  } catch (e) {
+    return res.status(500).json({
+      ok: false,
+      error: "迁移失败：" + (e && e.message ? e.message : String(e)),
     });
   }
 });

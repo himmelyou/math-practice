@@ -15,8 +15,8 @@
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <!-- JML-ADMIN-STATIC-REV: 55 · 年级设置 -->
-  <meta name="jml-admin-static-rev" content="55" />
+  <!-- JML-ADMIN-STATIC-REV: 56 · 隐藏档下标迁移 -->
+  <meta name="jml-admin-static-rev" content="56" />
 
 
   <title>后台管理 · Jarvis Math Lab</title>
@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="admin-worksheet.css?v=28" />
 </head>
 <body>
-  <p class="jml-admin-version-bar" id="jml-admin-version" title="静态资源版本；上传后若未变化请强刷缓存 (Ctrl+F5)">管理端 static-54</p>
+  <p class="jml-admin-version-bar" id="jml-admin-version" title="静态资源版本；上传后若未变化请强刷缓存 (Ctrl+F5)">管理端 static-56</p>
   <div id="admin-gate-root"></div>
 
   <div id="admin-app" class="jml-shell" hidden>
@@ -243,13 +243,13 @@
 
       <div id="panel-worksheet" class="jml-tab-panel hidden" data-panel="worksheet" role="tabpanel">
         <p class="jml-worksheet-hint">
-          按主站规则随机出题。四则 L1–L19（L17–L19 训练可玩；L19 检验卷一页 20 题、型序 A1…D4 固定，训练打乱；闯关/生存仍到 L16）/ 小数每页 30 题，拆括号每页 20 题，整除每页 24 题；因数倍数 Y1/Y2 每页 28 题（分解填空 / 11～30 的 2～5 倍），Y3–Y6 每页 24 题；分数 F1–F4 每页 24 题（两类上下各 12）；X 混合卷一套两页（约分/比大小/加减/乘/除各 8，「页数」=套数）。可先填姓名再打印，或打印后手写。
+          按主站规则随机出题。四则 L1–L20（L17–L20 训练可玩；L20 检验卷一页 20 题、型序 A1…D4 固定，训练打乱；闯关/生存仍到 L16）/ 小数每页 30 题，拆括号每页 20 题，整除每页 24 题；因数倍数 Y1/Y2 每页 28 题（分解填空 / 11～30 的 2～5 倍），Y3–Y6 每页 24 题；分数 F1–F4 每页 24 题（两类上下各 12）；X 混合卷一套两页（约分/比大小/加减/乘/除各 8，「页数」=套数）。可先填姓名再打印，或打印后手写。
         </p>
         <div class="jml-worksheet-controls">
           <div class="jml-worksheet-field">
             <label for="jml-ws-mode">题型</label>
             <select id="jml-ws-mode" aria-label="题型">
-              <option value="arithmetic">四则运算（L1–L19）</option>
+              <option value="arithmetic">四则运算（L1–L20）</option>
               <option value="expandBrackets">拆括号（L1–L5）</option>
               <option value="decimal">小数运算（D1–D6）</option>
               <option value="divisibility">整除判断（Z1–Z5）</option>
@@ -324,6 +324,7 @@
         <div class="jml-panel-head">
           <button type="button" id="jml-btn-backfill-monthly-ever-accurate" class="jml-btn jml-btn-primary" title="不重算热图：缺月用上月副本、缺类继承、并打 everAccurate / bestAvgSec">补齐快照热图继承</button>
           <button type="button" id="jml-btn-rebuild-monthly-snapshots" class="jml-btn" title="全体学员：按每月末局重建热图与概览同口径 progress（从 runs 倒推；覆盖其快照）">重建全体月度快照</button>
+          <button type="button" id="jml-btn-shift-arith-hidden-index" class="jml-btn jml-btn-primary" title="旧训练 L17–L19 下标 +1；新 L17 留给减法。先预览再写盘，只执行一次">迁移隐藏档下标</button>
           <button type="button" id="jml-btn-backfill-training-l17-unlock" class="jml-btn" title="按通关证据重算全员训练 unlockedMax（可降）；修正误抬的 L17">重算训练解锁</button>
           <button type="button" id="jml-btn-backfill-prime-played" class="jml-btn" title="按 runs 重算质数合数玩过/通关：玩过=至少一局≥10题；通关=cleared/perfect/score≥250">重算质数玩过</button>
         </div>
@@ -339,6 +340,13 @@
             <li>按每月末局，用截至该时刻的 runs 重算热图并覆盖月度快照</li>
             <li>progress 按该月末局 asOf 从 runs 倒推概览同口径水位</li>
             <li>覆盖全体有用户名的学员；学员多时可能较慢</li>
+          </ol>
+          <p><strong>迁移隐藏档下标</strong></p>
+          <ol style="margin:8px 0 12px 18px;padding:0;line-height:1.6;">
+            <li>把训练局、错题、任务单、月快照、当前关里旧下标 16–18 改为 17–19（旧 L17–L19 → 新 L18–L20）</li>
+            <li>已开隐藏档的 <code>unlockedMax</code> 记到新顶 19，不按 +1</li>
+            <li>课表在 index 16 插入新 L17，原隐藏档行后移；清空热图/常模缓存</li>
+            <li>先预览再写盘；写盘前会在数据目录自动备份，写盘后打标记，重复执行会跳过。仍请先在「系统备份」下载一份</li>
           </ol>
           <p><strong>重算训练解锁</strong></p>
           <ol style="margin:8px 0 12px 18px;padding:0;line-height:1.6;">
@@ -361,9 +369,9 @@
     </div>
   </div>
 
-  <script src="../shared/app-version.js?v=158"></script>
+  <script src="../shared/app-version.js?v=160"></script>
   <script>
-    window.JML_ADMIN_STATIC_REV = "55";
+    window.JML_ADMIN_STATIC_REV = "56";
     (function () {
       var el = document.getElementById("jml-admin-version");
       if (!el) return;
@@ -383,17 +391,17 @@
   </script>
   <script src="../shared/admin-auth.js?v=21"></script>
   <script src="../shared/clever-brackets-questions.js?v=11"></script>
-  <script src="../shared/arithmetic-questions.js?v=54"></script>
+  <script src="../shared/arithmetic-questions.js?v=56"></script>
   <script src="../shared/expand-brackets-questions.js?v=49"></script>
   <script src="../shared/decimal-questions.js?v=51"></script>
   <script src="../shared/divisibility-questions.js?v=5"></script>
   <script src="../shared/fraction-questions.js?v=6"></script>
   <script src="../shared/factors-multiples-questions.js?v=15"></script>
   <script src="../shared/admin-image-normalize.js?v=1"></script>
-  <script src="../shared/curriculum-settings.js?v=1"></script>
-  <script src="admin-panel.js?v=63"></script>
+  <script src="../shared/curriculum-settings.js?v=3"></script>
+  <script src="admin-panel.js?v=65"></script>
   <script src="admin-traffic.js?v=4"></script>
-  <script src="admin-worksheet.js?v=37"></script>
+  <script src="admin-worksheet.js?v=39"></script>
   <script src="admin-achievements.js?v=9"></script>
   <script>
     document.addEventListener('DOMContentLoaded', function () {

@@ -3,12 +3,12 @@
  */
 (function () {
   function getPageLayout(mode, level) {
-    /** L19 巧算括号：检验卷固定 20 题（型序 A1…D4），用 20 题版面 */
+    /** L20 巧算括号：检验卷固定 20 题（型序 A1…D4），用 20 题版面 */
     if (
       mode === 'arithmetic' &&
-      Math.floor(Number(level) || 0) === (window.JmlArithmetic && window.JmlArithmetic.L19_LEVEL_INDEX != null
-        ? window.JmlArithmetic.L19_LEVEL_INDEX
-        : 18)
+      Math.floor(Number(level) || 0) === (window.JmlArithmetic && window.JmlArithmetic.L20_LEVEL_INDEX != null
+        ? window.JmlArithmetic.L20_LEVEL_INDEX
+        : 19)
     ) {
       return { questionsPerPage: 20, perCol: 10, pageClass: 'jml-ws-page--20' };
     }
@@ -210,7 +210,7 @@
       var arIdx = window.JmlArithmetic;
       var keepOrder =
         level === (arIdx.L13_LEVEL_INDEX != null ? arIdx.L13_LEVEL_INDEX : 12) ||
-        level === (arIdx.L19_LEVEL_INDEX != null ? arIdx.L19_LEVEL_INDEX : 18);
+        level === (arIdx.L20_LEVEL_INDEX != null ? arIdx.L20_LEVEL_INDEX : 19);
       window.JmlArithmetic.resetLevelDeck(level, count, {
         keepPoolOrder: keepOrder,
       });

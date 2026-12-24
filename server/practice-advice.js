@@ -75,12 +75,12 @@
 
   /**
    * 任务/开新关只看「内容已上线」档。
-   * 当前 = 19（L1–L19，与 JmlArithmetic.CONTENT_MAX_INDEX+1 同步）。
+   * 当前 = 20（L1–L20，与 JmlArithmetic.CONTENT_MAX_INDEX+1 同步）。
    * 隐藏档在内容上线且学员已解锁后，可作四则开新关。
    * 闯关封顶 / 「其它模式入队」仍按公开档 L1–L16（ARITH_PUBLIC_LEVEL_COUNT）。
    * 同步年级 / 进度外：管理端年级设置（curriculum）；缺省用内置预填。
    */
-  var LEVEL_COUNT = 19;
+  var LEVEL_COUNT = 20;
   var ARITH_CONTENT_MAX_INDEX = LEVEL_COUNT - 1;
   var ARITH_PUBLIC_LEVEL_COUNT = 16;
   var ARITH_PUBLIC_MAX_INDEX = ARITH_PUBLIC_LEVEL_COUNT - 1;

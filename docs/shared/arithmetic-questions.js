@@ -4,8 +4,8 @@
  * 关卡分层：
  * - 公开档 L1–L16（index 0–15）：闯关 / 生存封顶
  * - 隐藏档 L17–L20（index 16–19）：仅训练可解锁；热图格始终存在（管理端全显）
- * - LEVEL_DEFS：已上线出题的档（含已写好、待推天花板的隐藏档）；L20 仍仅占位标签
- * - 内容天花板 CONTENT_MAX_INDEX：已推到 18（L19 可玩）；L20 仍仅占位
+ * - LEVEL_DEFS：已上线出题的档；L17 为三位数减两位数，原 L17–L19 现为 L18–L20
+ * - 内容天花板 CONTENT_MAX_INDEX：已推到 19（L20 可玩）
  *   解锁可提前记到 TOTAL；可玩 / 「解锁新等级」文案 / 学员热图显隐藏格
  *   都只到 min(已解锁, CONTENT_MAX_INDEX)
  */
@@ -18,9 +18,9 @@
   var TOTAL_MAX_INDEX = 19;
   /**
    * 学员可玩最高 index（含已上线隐藏档）。
-   * 当前 18 = L19（巧算括号）。
+   * 当前 19 = L20（巧算括号）。
    */
-  var CONTENT_MAX_INDEX = 18;
+  var CONTENT_MAX_INDEX = 19;
   var PUBLIC_LEVEL_COUNT = PUBLIC_MAX_INDEX + 1;
   var TOTAL_LEVEL_COUNT = TOTAL_MAX_INDEX + 1;
 
@@ -674,17 +674,25 @@
         {
           id: "L12",
           name: "第 12 级 · 两位数加两位数（结果超100）",
-          description: "两位数加两位数，结果超过 100，引入三位数，衔接乘法。",
+          description: "两位数加两位数，约 80% 十位进百位（和≥100），个位进位随机。",
           operations: ["+"],
           min: 10,
           max: 99,
           generateQuestion() {
-            // 合法对拒绝采样：a、b 独立均匀于 [10,99]，和 <101 则整对重抽（近似均匀合法对）
+            // 每题约 80% 要十位进百位（和≥100，含 100）；否则和≤99。个位进位不配额。
+            const wantHundreds = Math.random() < 0.8;
             let a, b, answer;
-            do {
+            for (let i = 0; i < 80; i += 1) {
               a = randomInt(10, 99);
               b = randomInt(10, 99);
-            } while (a + b < 101);
+              if (wantHundreds ? a + b >= 100 : a + b <= 99) {
+                answer = a + b;
+                const text = `${a} + ${b} = ?`;
+                return { a, b, op: "+", text, answer, baseLevelId: this.id };
+              }
+            }
+            a = wantHundreds ? 47 : 32;
+            b = wantHundreds ? 53 : 45;
             answer = a + b;
             const text = `${a} + ${b} = ?`;
             return { a, b, op: "+", text, answer, baseLevelId: this.id };
@@ -781,47 +789,107 @@
         },
         {
           id: "L17",
-          name: "第 17 级 · 最高四位数加减",
+          name: "第 17 级 · 三位数减两位数",
           description:
-            "三/四位数加减五层等额：3+4、4+3、4+4、4−4、4−3；加法和不超过 9999。",
-          operations: ["+", "-"],
-          min: 100,
-          max: 9999,
+            "三位数减两位数；约 80% 结果为两位数，其余为三位数。被减数按档均匀，再在合法减数里均匀抽取。",
+          operations: ["-"],
+          min: 10,
+          max: 198,
           generateQuestion() {
             return generateL17Question();
           }
         },
         {
           id: "L18",
-          name: "第 18 级 · 三位数 ×2/5/25/125",
+          name: "第 18 级 · 最高四位数加减",
           description:
-            "尾数非 0 的三位数 ×2/×5/×25/×125 各 25%；被乘数依次为 5/2/4/8 的倍数，练凑 10/100/1000 简便乘。题面固定 a×k。",
-          operations: ["×"],
+            "三/四位数加减五层等额：3+4、4+3、4+4、4−4、4−3；加法和不超过 9999。",
+          operations: ["+", "-"],
           min: 100,
-          max: 999,
+          max: 9999,
           generateQuestion() {
             return generateL18Question();
           }
         },
         {
           id: "L19",
-          name: "第 19 级 · 巧算括号",
+          name: "第 19 级 · 三位数 ×2/5/25/125",
+          description:
+            "尾数非 0 的三位数 ×2/×5/×25/×125 各 25%；被乘数依次为 5/2/4/8 的倍数，练凑 10/100/1000 简便乘。题面固定 a×k。",
+          operations: ["×"],
+          min: 100,
+          max: 999,
+          generateQuestion() {
+            return generateL19Question();
+          }
+        },
+        {
+          id: "L20",
+          name: "第 20 级 · 巧算括号",
           description:
             "加/去括号与分配律简便算得数；每局 20 题（A/M/D 型各覆盖），训练打乱顺序；管理端检验卷固定型序。",
           operations: ["+", "-", "×", "÷"],
           min: 1,
           max: 999,
           generateQuestion() {
-            return generateL19Question();
+            return generateL20Question();
           }
         }
       ];
 
-  /** L17：五层各 20%；加法结果 ≤9999（不进位到五位数） */
-  var L17_STRATA = ["3+4", "4+3", "4+4", "4-4", "4-3"];
+  /**
+   * L17：三位数减两位数。约 80% 结果两位数，否则三位数。
+   * 方法二：该档合法被减数均匀，再在该被减数的合法减数里均匀。
+   * 被减数 100–198；减数 10–99；两位数结果 10–99；三位数结果 ≥100。
+   */
+  function l17LegalSubtrahends(minuend, wantTwoDigit) {
+    var ds = [];
+    var d;
+    var diff;
+    for (d = 10; d <= 99; d += 1) {
+      diff = minuend - d;
+      if (wantTwoDigit) {
+        if (diff >= 10 && diff <= 99) ds.push(d);
+      } else if (diff >= 100) {
+        ds.push(d);
+      }
+    }
+    return ds;
+  }
+
+  function l17MinuendPool(wantTwoDigit) {
+    var pool = [];
+    var s;
+    var lo = wantTwoDigit ? 100 : 110;
+    for (s = lo; s <= 198; s += 1) {
+      if (l17LegalSubtrahends(s, wantTwoDigit).length) pool.push(s);
+    }
+    return pool;
+  }
 
   function generateL17Question() {
-    var stratum = L17_STRATA[randomInt(0, L17_STRATA.length - 1)];
+    var wantTwoDigit = Math.random() < 0.8;
+    var pool = l17MinuendPool(wantTwoDigit);
+    var minuend = pool[randomInt(0, pool.length - 1)];
+    var ds = l17LegalSubtrahends(minuend, wantTwoDigit);
+    var sub = ds[randomInt(0, ds.length - 1)];
+    var answer = minuend - sub;
+    return {
+      a: minuend,
+      b: sub,
+      op: "-",
+      text: minuend + " - " + sub + " = ?",
+      answer: answer,
+      baseLevelId: "L17",
+      stratum: wantTwoDigit ? "diff2" : "diff3",
+    };
+  }
+
+  /** L18：五层各 20%；加法结果 ≤9999（不进位到五位数） */
+  var L18_STRATA = ["3+4", "4+3", "4+4", "4-4", "4-3"];
+
+  function generateL18Question() {
+    var stratum = L18_STRATA[randomInt(0, L18_STRATA.length - 1)];
     var a;
     var b;
     var op;
@@ -868,7 +936,7 @@
         op: op,
         text: a + " " + op + " " + b + " = ?",
         answer: answer,
-        baseLevelId: "L17",
+        baseLevelId: "L18",
         stratum: stratum
       };
     }
@@ -882,20 +950,20 @@
       op: op,
       text: a + " " + op + " " + b + " = ?",
       answer: answer,
-      baseLevelId: "L17",
+      baseLevelId: "L18",
       stratum: "4-3"
     };
   }
 
-  /** L18：四层各 25%；三位数 100–999 且非整十（尾数≠0）；题面固定 a×k */
-  var L18_STRATA = [
+  /** L19：四层各 25%；三位数 100–999 且非整十（尾数≠0）；题面固定 a×k */
+  var L19_STRATA = [
     { id: "x2", k: 2, div: 5 },
     { id: "x5", k: 5, div: 2 },
     { id: "x25", k: 25, div: 4 },
     { id: "x125", k: 125, div: 8 }
   ];
 
-  function randomL18Multiplicand(divBy) {
+  function randomL19Multiplicand(divBy) {
     var attempt;
     var n;
     for (attempt = 0; attempt < 120; attempt += 1) {
@@ -907,9 +975,9 @@
     return null;
   }
 
-  function generateL18Question() {
-    var stratum = L18_STRATA[randomInt(0, L18_STRATA.length - 1)];
-    var a = randomL18Multiplicand(stratum.div);
+  function generateL19Question() {
+    var stratum = L19_STRATA[randomInt(0, L19_STRATA.length - 1)];
+    var a = randomL19Multiplicand(stratum.div);
     if (a == null) {
       if (stratum.id === "x2") a = 135;
       else if (stratum.id === "x5") a = 136;
@@ -924,7 +992,7 @@
       op: "×",
       text: a + " × " + k + " = ?",
       answer: answer,
-      baseLevelId: "L18",
+      baseLevelId: "L19",
       stratum: stratum.id
     };
   }
@@ -957,10 +1025,11 @@
   var L17_LEVEL_INDEX = 16;
   var L18_LEVEL_INDEX = 17;
   var L19_LEVEL_INDEX = 18;
-  /** L19 自管型序（训练打乱 / 检验固定），不走进去重重抽 */
-  var DEDUP_LEVEL_INDICES = [4, 5, 6, 7, 8, 11, 14, 15, L17_LEVEL_INDEX, L18_LEVEL_INDEX];
+  var L20_LEVEL_INDEX = 19;
+  /** L20 自管型序（训练打乱 / 检验固定），不走进去重重抽 */
+  var DEDUP_LEVEL_INDICES = [4, 5, 6, 7, 8, 11, 14, 15, L17_LEVEL_INDEX, L18_LEVEL_INDEX, L19_LEVEL_INDEX];
 
-  function generateL19Question() {
+  function generateL20Question() {
     var eng = global.JmlCleverBrackets;
     if (eng && typeof eng.generateQuestion === "function") {
       return eng.generateQuestion();
@@ -971,13 +1040,13 @@
       op: "+",
       text: "(100 − 3) × 8 = ?",
       answer: 776,
-      baseLevelId: "L19",
+      baseLevelId: "L20",
       typeId: "D1",
     };
   }
 
   /** @param {{ shuffle?: boolean }} [opts] 训练默认打乱；管理端 keepPoolOrder → shuffle:false */
-  function resetL19Run(opts) {
+  function resetL20Run(opts) {
     var eng = global.JmlCleverBrackets;
     if (eng && typeof eng.resetRun === "function") eng.resetRun(opts);
   }
@@ -1465,10 +1534,10 @@
       lastBuiltLevelIndex = L14_LEVEL_INDEX;
       return;
     }
-    if (levelIndex === L19_LEVEL_INDEX) {
+    if (levelIndex === L20_LEVEL_INDEX) {
       // 对标 L13：keepPoolOrder=true → 检验卷固定序；训练默认打乱
-      resetL19Run({ shuffle: !keepPoolOrder });
-      lastBuiltLevelIndex = L19_LEVEL_INDEX;
+      resetL20Run({ shuffle: !keepPoolOrder });
+      lastBuiltLevelIndex = L20_LEVEL_INDEX;
       return;
     }
     if (isDedupLevel(levelIndex)) {
@@ -1583,10 +1652,10 @@
       lastBuiltLevelIndex = levelIndex;
       return buildL14Question();
     }
-    if (levelIndex === L19_LEVEL_INDEX) {
+    if (levelIndex === L20_LEVEL_INDEX) {
       ensureSegmentReady(levelIndex);
       lastBuiltLevelIndex = levelIndex;
-      return generateL19Question();
+      return generateL20Question();
     }
     if (isDedupLevel(levelIndex)) {
       ensureSegmentReady(levelIndex);
@@ -1662,13 +1731,8 @@
     return (level.id || "") + " · " + shortName;
   });
 
-  /**
-   * 尚未写入 LEVEL_DEFS 的隐藏档占位（热图全谱用）。
-   * L17–L19 已进 LEVEL_DEFS；CONTENT_MAX=18 故学员可到 L19；L20 仍仅标签。
-   */
-  var HIDDEN_LEVEL_STUB_LABELS = [
-    "L20 ·（未上线）",
-  ];
+  /** L17–L20 均已进 LEVEL_DEFS；CONTENT_MAX=19 故学员可到 L20。 */
+  var HIDDEN_LEVEL_STUB_LABELS = [];
   var LEVEL_LABELS_TOTAL = LEVEL_LABELS.concat(HIDDEN_LEVEL_STUB_LABELS);
 
   function isContentOnline(levelIndex) {
@@ -1702,7 +1766,8 @@
     L17_LEVEL_INDEX: L17_LEVEL_INDEX,
     L18_LEVEL_INDEX: L18_LEVEL_INDEX,
     L19_LEVEL_INDEX: L19_LEVEL_INDEX,
-    /** 改此值推学员可玩天花板（当前 18=L19） */
+    L20_LEVEL_INDEX: L20_LEVEL_INDEX,
+    /** 改此值推学员可玩天花板（当前 19=L20） */
     CONTENT_MAX_INDEX: CONTENT_MAX_INDEX,
     LEVEL_LABELS: LEVEL_LABELS,
     LEVEL_LABELS_TOTAL: LEVEL_LABELS_TOTAL,

@@ -1705,6 +1705,74 @@
     }
   }
 
+  function formatArithShiftStatus(data, written) {
+    if (data && data.alreadyDone) return '隐藏档下标迁移已做过，未再改写。';
+    var s = (data && data.stats) || {};
+    return (
+      (written ? '【已写入】' : '【预览】') +
+      '隐藏档下标迁移：用户 ' +
+      (s.usersTouched || 0) +
+      ' · runs 文件 ' +
+      (s.runsTouched || 0) +
+      ' · 局/近局 ' +
+      (s.runRecordsShifted || 0) +
+      ' · 错题 ' +
+      (s.wrongShifted || 0) +
+      ' · tip ' +
+      (s.tipShifted || 0) +
+      ' · 解锁抬顶 ' +
+      (s.unlockRaised || 0) +
+      ' · 任务单 ' +
+      (s.plansTouched || 0) +
+      ' · 月快照 ' +
+      (s.snapshotsTouched || 0) +
+      (s.settingsChanged ? ' · 课表将改' : '') +
+      (data && data.backupPath ? ' · 备份 ' + data.backupPath : '')
+    );
+  }
+
+  async function shiftArithHiddenIndex() {
+    try {
+      if (
+        !confirm(
+          '将预览：把旧训练隐藏档下标 16–18 迁到 17–19。\n\n' +
+            '新 L17 留给减法。已开隐藏档的解锁记到新顶。\n' +
+            '不会立刻写盘。操作前请先备份。是否继续预览？'
+        )
+      ) {
+        return;
+      }
+      setStatus('隐藏档下标迁移预览中…', '');
+      var preview = await apiFetch('/api/admin/maintenance/shift-arith-hidden-index', {
+        method: 'POST',
+        body: JSON.stringify({ dryRun: true }),
+      });
+      if (!preview || preview.ok !== true) {
+        throw new Error((preview && preview.error) || '预览失败');
+      }
+      setStatus(formatArithShiftStatus(preview, false), 'ok');
+      if (preview.alreadyDone) return;
+      if (
+        !confirm(
+          formatArithShiftStatus(preview, false) + '\n\n确认写盘？写盘后不可自动撤销，只能靠备份恢复。'
+        )
+      ) {
+        return;
+      }
+      setStatus('隐藏档下标迁移写入中…', '');
+      var applied = await apiFetch('/api/admin/maintenance/shift-arith-hidden-index', {
+        method: 'POST',
+        body: JSON.stringify({ dryRun: false }),
+      });
+      if (!applied || applied.ok !== true) {
+        throw new Error((applied && applied.error) || '迁移失败');
+      }
+      setStatus(formatArithShiftStatus(applied, true), 'ok');
+    } catch (e) {
+      setStatus(e.message || '迁移失败', 'err');
+    }
+  }
+
   async function backfillTrainingL17Unlock() {
     try {
       if (
@@ -1990,6 +2058,10 @@
     var rebuildMonthlySnapshotsBtn = document.getElementById('jml-btn-rebuild-monthly-snapshots');
     if (rebuildMonthlySnapshotsBtn) {
       rebuildMonthlySnapshotsBtn.addEventListener('click', rebuildMonthlySnapshotsAll);
+    }
+    var shiftArithBtn = document.getElementById('jml-btn-shift-arith-hidden-index');
+    if (shiftArithBtn) {
+      shiftArithBtn.addEventListener('click', shiftArithHiddenIndex);
     }
     var backfillL17UnlockBtn = document.getElementById('jml-btn-backfill-training-l17-unlock');
     if (backfillL17UnlockBtn) {

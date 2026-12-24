@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Number Sense Lab</title>
   <script src="config.js?v=43"></script>
-  <script src="shared/app-version.js?v=159"></script>
+  <script src="shared/app-version.js?v=160"></script>
   <style>
     :root {
       --bg: #e6f3ff;
@@ -6014,7 +6014,7 @@
   <script src="stats-aggregate-browser.js?v=55"></script>
   <script src="stats-chart-browser.js?v=60"></script>
   <script src="shared/clever-brackets-questions.js?v=11"></script>
-  <script src="shared/arithmetic-questions.js?v=54"></script>
+  <script src="shared/arithmetic-questions.js?v=56"></script>
   <script src="shared/expand-brackets-questions.js?v=49"></script>
   <script src="shared/soft-keyboard.js?v=43"></script>
   <script src="shared/answer-input.js?v=41"></script>
@@ -6143,9 +6143,10 @@
       { upgradeAccuracy: 0.95 }, // L14
       { upgradeAccuracy: 0.95 }, // L15
       { upgradeAccuracy: 0.95 }, // L16
-      { upgradeAccuracy: 0.95 }, // L17（隐藏训练档）
+      { upgradeAccuracy: 0.95 }, // L17（三位数减两位数）
       { upgradeAccuracy: 0.95 }, // L18（隐藏训练档）
-      { upgradeAccuracy: 0.95 }, // L19（巧算括号；已推天花板）
+      { upgradeAccuracy: 0.95 }, // L19（隐藏训练档）
+      { upgradeAccuracy: 0.95 }, // L20（巧算括号；已推天花板）
     ];
 
     // ===== 后台访问口令与登录状态（仅前端保护，防止普通学生误进）=====
@@ -6321,7 +6322,7 @@
      * 四则关卡分层（与 JmlArithmetic 一致）：
      * - 公开档 0–15（L16）：闯关/生存封顶
      * - 隐藏档 16–19（L17–L20）：仅训练解锁；内容未上线时不可选、不提示解锁
-     * - CONTENT_MAX：当前=18（L19 可玩）；L20 仍未上线
+     * - CONTENT_MAX：当前=19（L20 可玩）
      */
     const TRAINING_PUBLIC_MAX =
       (window.JmlArithmetic && window.JmlArithmetic.PUBLIC_MAX_INDEX != null)
@@ -14377,7 +14378,7 @@
     const WRONG_ANSWER_LEVEL_MAX = {
       survival: 15, // 闯关/生存公开档顶 L16
       level: 15,
-      training: 19, // 训练含隐藏档至 L20
+      training: 19, // 训练含隐藏档至 L20（index 19）
       decimal: 5,
       perfectSquare: 3,
       divisibility: 4,
