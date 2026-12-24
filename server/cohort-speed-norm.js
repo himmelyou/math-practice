@@ -2,10 +2,9 @@
  * 速度常模：四则 L1 锚定 + 学校年级分层 + 固定 ln-sd。
  * 重叠样本含超前生；L1 参照只收「学校年级 ≥ 该关同步年级」且有合格 L1 的人。
  */
-const SPEED_NORM_VERSION = 2;
+const SPEED_NORM_VERSION = 3;
 const SPEED_NORM_SD = 0.4;
 const HISTOGRAM_BIN_COUNT = 24;
-const HISTOGRAM_SD_SPAN = 3.5;
 
 const Z10 = -1.2815515655446004;
 const Z25 = -0.6744897501960817;
@@ -32,23 +31,6 @@ function clampSchoolGrade(grade) {
   return n;
 }
 
-function erfApprox(x) {
-  const sign = x < 0 ? -1 : 1;
-  const ax = Math.abs(x);
-  const t = 1 / (1 + 0.3275911 * ax);
-  const y =
-    1 -
-    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) *
-      t *
-      Math.exp(-ax * ax);
-  return sign * y;
-}
-
-function stdNormCdf(z) {
-  if (!Number.isFinite(z)) return null;
-  return 0.5 * (1 + erfApprox(z / Math.SQRT2));
-}
-
 function summarizeNormal(meanLn, n) {
   if (meanLn == null || !Number.isFinite(meanLn) || !(n > 0)) return null;
   const sd = SPEED_NORM_SD;
@@ -64,23 +46,30 @@ function summarizeNormal(meanLn, n) {
   };
 }
 
-function buildNormalHistogram(meanLn, n, binCount) {
-  if (meanLn == null || !Number.isFinite(meanLn) || !(n > 0)) return null;
+function buildEmpiricalHistogram(values, binCount) {
+  const arr = (Array.isArray(values) ? values : [])
+    .filter(function (x) {
+      return Number.isFinite(x);
+    })
+    .slice()
+    .sort(function (a, b) {
+      return a - b;
+    });
+  if (!arr.length) return null;
   const bins = Math.max(4, Math.min(48, Number(binCount) || HISTOGRAM_BIN_COUNT));
-  const sd = SPEED_NORM_SD;
-  const min = meanLn - HISTOGRAM_SD_SPAN * sd;
-  const max = meanLn + HISTOGRAM_SD_SPAN * sd;
-  const width = (max - min) / bins;
-  const counts = [];
+  const min = arr[0];
+  const max = arr[arr.length - 1];
+  const width = max > min ? (max - min) / bins : 1e-6;
+  const counts = Array(bins).fill(0);
+  arr.forEach(function (v) {
+    let idx = Math.floor((v - min) / width);
+    if (idx >= bins) idx = bins - 1;
+    if (idx < 0) idx = 0;
+    counts[idx] += 1;
+  });
   const edgesLn = [];
   for (let i = 0; i <= bins; i += 1) edgesLn.push(min + i * width);
-  for (let b = 0; b < bins; b += 1) {
-    const lo = (edgesLn[b] - meanLn) / sd;
-    const hi = (edgesLn[b + 1] - meanLn) / sd;
-    const p = (stdNormCdf(hi) || 0) - (stdNormCdf(lo) || 0);
-    counts.push(Math.max(0, n * p));
-  }
-  return { n: n, binCount: bins, edgesLn: edgesLn, counts: counts, kind: "normal" };
+  return { n: arr.length, binCount: bins, edgesLn: edgesLn, counts: counts, kind: "empirical" };
 }
 
 function l1RefMean(l1ByUser, gradeByUser, minGrade) {
@@ -142,7 +131,7 @@ function anchorCell(opts) {
 
   return {
     quantiles: summarizeNormal(meanLn, n),
-    histogram: buildNormalHistogram(meanLn, n, HISTOGRAM_BIN_COUNT),
+    histogram: buildEmpiricalHistogram(cellVals, HISTOGRAM_BIN_COUNT),
     anchored: anchored,
     overlapN: overlapT.length,
     refMeanLn: refMean,
@@ -187,7 +176,7 @@ module.exports = {
   mean: mean,
   clampSchoolGrade: clampSchoolGrade,
   summarizeNormal: summarizeNormal,
-  buildNormalHistogram: buildNormalHistogram,
+  buildEmpiricalHistogram: buildEmpiricalHistogram,
   l1RefMean: l1RefMean,
   anchorCell: anchorCell,
   syncGradeOf: syncGradeOf,

@@ -15,14 +15,14 @@
       cohortSampleN: L.cohortSampleN || '常模样本（人数）n={n}',
       histNoData: L.histNoData || '暂无直方图数据（请点「刷新全体常模」重算）',
       histYAxis: L.histYAxis || '人数',
-      histLegend: L.histLegend || '全体人级几何均时（直方图）',
+      histLegend: L.histLegend || '实际样本：人级几何均时',
       histStudentPrefix: L.histStudentPrefix || '学员',
       histStudentPct: L.histStudentPct || '分位≈{pct}',
       histSampleBins: L.histSampleBins || '样本 n={n} · {bins} 档',
       histMean: L.histMean || 'mean',
       histSd1: L.histSd1 || '+1σ',
       histSd2: L.histSd2 || '+2σ',
-      histMomentsHint: L.histMomentsHint || '竖线：mean / 慢侧 +1σ / +2σ（ln 空间）',
+      histMomentsHint: L.histMomentsHint || '竖线：回推 mean / 慢侧 +1σ / +2σ（ln 空间，σ=0.4）',
       histMomentsNeedRebuild: L.histMomentsNeedRebuild || '无 mean/σ（请刷新全体常模）',
     };
   }
