@@ -11,6 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const heatmapStats = require("./stats-heatmap");
+const CohortSpeedNorm = require("./cohort-speed-norm");
 const playerLevel = require("./player-level");
 const achievementCatalog = require("./achievements/catalog");
 const achievementEngine = require("./achievements/engine");
@@ -3752,6 +3753,7 @@ app.post("/api/user/:username/grade", requireStudentAuth, ensureOwnData, (req, r
   u.grade = g.value;
   u.abilityGrade = g.value;
   writeJson(USERS_FILE, data);
+  refreshCohortCachesAfterNormInputChange();
   res.json({ ok: true, needsGrade: false, user: safeUserForStudent(u) });
 });
 
@@ -5421,6 +5423,7 @@ app.post("/api/admin/users/bulk-upgrade-grade", (req, res) => {
 
   writeJson(USERS_FILE, data);
   adminUsersIndex.rebuildFromUsers(data.users);
+  refreshCohortCachesAfterNormInputChange();
   const meta = readAdminMeta();
   meta.lastGradeBulkUpgradeAt = now;
   writeAdminMeta(meta);
@@ -5753,6 +5756,7 @@ app.put("/api/admin/users/:username", async (req, res) => {
   }
   writeJson(USERS_FILE, data);
   syncAdminUsersIndexFromUser(data.users[idx]);
+  if (updates.grade !== undefined) refreshCohortCachesAfterNormInputChange();
   res.json({ ok: true, user: safeUser(data.users[idx]) });
 });
 
@@ -5910,6 +5914,7 @@ app.put("/api/admin/settings", (req, res) => {
     curriculum: normalized.curriculum,
     levels: normalized.levels,
   });
+  refreshCohortCachesAfterNormInputChange();
   res.json({ ok: true, settings: normalized });
 });
 
@@ -6415,6 +6420,7 @@ function personMeanLnFromCorrectTimes(lnTimes, minAttempts) {
  */
 function collectPersonMeanLnByLevel(modeFilter, levelCount, attemptLevelIndexFn) {
   const personLnByLevel = Array.from({ length: levelCount }, () => []);
+  const byUser = new Map();
   const minN = COHORT_MIN_ATTEMPTS_PER_USER_LEVEL;
 
   runsStore.forEachUserRuns((username, runs) => {
@@ -6447,30 +6453,144 @@ function collectPersonMeanLnByLevel(modeFilter, levelCount, attemptLevelIndexFn)
         }
       });
     });
+    const userLevels = Array.from({ length: levelCount }, () => null);
     for (let k = 0; k < levelCount; k++) {
       const meanLn = personMeanLnFromCorrectTimes(perLevel[k], minN);
-      if (meanLn != null) personLnByLevel[k].push(meanLn);
+      if (meanLn != null) {
+        personLnByLevel[k].push(meanLn);
+        userLevels[k] = meanLn;
+      }
     }
+    byUser.set(username, userLevels);
   });
 
-  return personLnByLevel;
+  return { valuesByLevel: personLnByLevel, byUser: byUser };
+}
+
+function loadSchoolGradeByUsername() {
+  const data = readJson(USERS_FILE, { users: [] });
+  const map = new Map();
+  (Array.isArray(data.users) ? data.users : []).forEach((u) => {
+    if (!u || !u.username) return;
+    map.set(String(u.username), CohortSpeedNorm.clampSchoolGrade(u.grade));
+  });
+  return map;
+}
+
+function collectArithmeticL1ByUser() {
+  const pack = collectPersonMeanLnByLevel(
+    (mode) => mode === "survival" || mode === "level" || mode === "training",
+    COHORT_LEVEL_COUNT
+  );
+  return CohortSpeedNorm.cellMapFromLevel(pack.byUser, 0);
+}
+
+function anchoredCohortLevelRow(opts) {
+  const anchored = CohortSpeedNorm.anchorCell({
+    cellByUser: opts.cellByUser,
+    l1ByUser: opts.l1ByUser,
+    gradeByUser: opts.gradeByUser,
+    syncGrade: opts.syncGrade,
+  });
+  const row = {
+    levelIndex: opts.levelIndex,
+    cohortLnTimeCorrect: anchored.quantiles,
+    cohortLnTimeHistogram: anchored.histogram,
+  };
+  if (opts.speedGrain) row.speedGrain = opts.speedGrain;
+  return row;
+}
+
+function cohortSpeedNormMeta() {
+  return {
+    speedNormVersion: CohortSpeedNorm.SPEED_NORM_VERSION,
+    speedNormSd: CohortSpeedNorm.SPEED_NORM_SD,
+    speedNorm: "l1-grade-anchor",
+  };
+}
+
+function cohortCacheResultIsCurrent(result) {
+  return !!(
+    result &&
+    result.ok === true &&
+    Number(result.speedNormVersion) === CohortSpeedNorm.SPEED_NORM_VERSION
+  );
+}
+
+function invalidateAllCohortCaches() {
+  const files = [
+    COHORT_LEVEL_STATS_FILE,
+    COHORT_DECIMAL_STATS_FILE,
+    COHORT_PERFECT_SQUARE_STATS_FILE,
+    COHORT_DIVISIBILITY_STATS_FILE,
+    COHORT_FACTORS_MULTIPLES_STATS_FILE,
+    COHORT_EXPAND_BRACKETS_STATS_FILE,
+    COHORT_PRIME_COMPOSITE_STATS_FILE,
+  ];
+  files.forEach((file) => {
+    try {
+      if (fs.existsSync(file)) fs.unlinkSync(file);
+    } catch (e) {
+      /* ignore */
+    }
+  });
+}
+
+function rebuildAllCohortCaches(builtAt) {
+  const at = Number(builtAt) || Date.now();
+  const result = computeLevelCohortResult();
+  writeCohortLevelStatsCache(at, result);
+  writeCohortDecimalStatsCache(at, computeDecimalCohortResult());
+  writeCohortPerfectSquareStatsCache(at, computePerfectSquareCohortResult());
+  writeCohortDivisibilityStatsCache(at, computeDivisibilityCohortResult());
+  writeCohortFactorsMultiplesStatsCache(at, computeFactorsMultiplesCohortResult());
+  writeCohortExpandBracketsStatsCache(at, computeExpandBracketsCohortResult());
+  writeCohortPrimeCompositeStatsCache(at, computePrimeCompositeCohortResult());
+  return result;
+}
+
+function allCohortCachesCurrent() {
+  return !!(
+    readCohortLevelStatsCache() &&
+    readCohortDecimalStatsCache() &&
+    readCohortPerfectSquareStatsCache() &&
+    readCohortDivisibilityStatsCache() &&
+    readCohortFactorsMultiplesStatsCache() &&
+    readCohortExpandBracketsStatsCache() &&
+    readCohortPrimeCompositeStatsCache()
+  );
+}
+
+function refreshCohortCachesAfterNormInputChange() {
+  try {
+    rebuildAllCohortCaches(Date.now());
+  } catch (e) {
+    invalidateAllCohortCaches();
+    console.warn("[cohort] refresh after grade/settings failed", e && e.message ? e.message : e);
+  }
 }
 
 /** 全量扫描 runs 计算难度常模（不含 builtAt / 缓存字段）；人级 meanLn 分位 */
 function computeLevelCohortResult() {
-  const personLnByLevel = collectPersonMeanLnByLevel(
+  const pack = collectPersonMeanLnByLevel(
     (mode) => mode === "survival" || mode === "level" || mode === "training",
     COHORT_LEVEL_COUNT
   );
+  const l1ByUser = CohortSpeedNorm.cellMapFromLevel(pack.byUser, 0);
+  const gradeByUser = loadSchoolGradeByUsername();
+  const curriculum = readCurriculumSettingsFile().curriculum;
 
   const levels = [];
   for (let k = 0; k < COHORT_LEVEL_COUNT; k++) {
-    const lnQ = summarizeQuantiles(personLnByLevel[k]);
-    levels.push({
-      levelIndex: k,
-      cohortLnTimeCorrect: lnQ,
-      cohortLnTimeHistogram: buildLnHistogram(personLnByLevel[k], COHORT_HISTOGRAM_BIN_COUNT),
-    });
+    levels.push(
+      anchoredCohortLevelRow({
+        levelIndex: k,
+        cellByUser: CohortSpeedNorm.cellMapFromLevel(pack.byUser, k),
+        l1ByUser: l1ByUser,
+        gradeByUser: gradeByUser,
+        syncGrade: CohortSpeedNorm.syncGradeOf(curriculum, "arithmetic", k),
+      })
+    );
   }
   return {
     ok: true,
@@ -6481,14 +6601,15 @@ function computeLevelCohortResult() {
     timeSpentMsCapNote:
       "答对题的 timeSpentMs 超过该毫秒数（默认 1 分钟）的记录不纳入速度侧。填空局正确率<50%的整局不纳入。全体常模按「人·档」计票：每人每档先算几何均时（答对且≤cap 题数≥" +
       COHORT_MIN_ATTEMPTS_PER_USER_LEVEL +
-      "），再对人级 meanLn 做分位/直方图，避免高题量用户主导分布。",
+      "），再以四则 L1 为锚、按该关同步年级及以上回推均值，ln-sd 固定 0.4。",
     levels,
+    ...cohortSpeedNormMeta(),
   };
 }
 
 function readCohortLevelStatsCache() {
   const raw = readJson(COHORT_LEVEL_STATS_FILE, null);
-  if (!raw || typeof raw.builtAt !== "number" || !raw.result || raw.result.ok !== true) return null;
+  if (!raw || typeof raw.builtAt !== "number" || !cohortCacheResultIsCurrent(raw.result)) return null;
   const ttl = Number.isFinite(Number(raw.ttlMs)) && Number(raw.ttlMs) > 0 ? Number(raw.ttlMs) : COHORT_STATS_TTL_MS;
   return { builtAt: raw.builtAt, ttlMs: ttl, result: raw.result };
 }
@@ -6593,19 +6714,25 @@ app.post("/api/admin/stats/level-cohort/rebuild", (req, res) => {
 const COHORT_DECIMAL_LEVEL_COUNT = 6;
 
 function computeDecimalCohortResult() {
-  const personLnByLevel = collectPersonMeanLnByLevel(
+  const pack = collectPersonMeanLnByLevel(
     (mode) => mode === "decimal",
     COHORT_DECIMAL_LEVEL_COUNT
   );
+  const l1ByUser = collectArithmeticL1ByUser();
+  const gradeByUser = loadSchoolGradeByUsername();
+  const curriculum = readCurriculumSettingsFile().curriculum;
 
   const levels = [];
   for (let k = 0; k < COHORT_DECIMAL_LEVEL_COUNT; k++) {
-    const lnQ = summarizeQuantiles(personLnByLevel[k]);
-    levels.push({
-      levelIndex: k,
-      cohortLnTimeCorrect: lnQ,
-      cohortLnTimeHistogram: buildLnHistogram(personLnByLevel[k], COHORT_HISTOGRAM_BIN_COUNT),
-    });
+    levels.push(
+      anchoredCohortLevelRow({
+        levelIndex: k,
+        cellByUser: CohortSpeedNorm.cellMapFromLevel(pack.byUser, k),
+        l1ByUser: l1ByUser,
+        gradeByUser: gradeByUser,
+        syncGrade: CohortSpeedNorm.syncGradeOf(curriculum, "decimal", k),
+      })
+    );
   }
   return {
     ok: true,
@@ -6616,16 +6743,15 @@ function computeDecimalCohortResult() {
     minAttemptsForHeatmap: COHORT_MIN_ATTEMPTS_PER_USER_LEVEL,
     timeSpentMsCap: COHORT_MAX_TIME_SPENT_MS,
     timeSpentMsCapNote:
-      "答对题的 timeSpentMs 超过该毫秒数（默认 1 分钟）的记录不纳入速度侧。填空局正确率<50%的整局不纳入。全体常模按「人·档」计票：每人每档先算几何均时（答对且≤cap 题数≥" +
-      COHORT_MIN_ATTEMPTS_PER_USER_LEVEL +
-      "），再对人级 meanLn 做分位/直方图。",
+      "答对题的 timeSpentMs 超过该毫秒数（默认 1 分钟）的记录不纳入速度侧。填空局正确率<50%的整局不纳入。全体常模按「人·档」计票，并以四则 L1 为锚、按同步年级及以上回推均值，ln-sd 固定 0.4。",
     levels,
+    ...cohortSpeedNormMeta(),
   };
 }
 
 function readCohortDecimalStatsCache() {
   const raw = readJson(COHORT_DECIMAL_STATS_FILE, null);
-  if (!raw || typeof raw.builtAt !== "number" || !raw.result || raw.result.ok !== true) return null;
+  if (!raw || typeof raw.builtAt !== "number" || !cohortCacheResultIsCurrent(raw.result)) return null;
   const ttl = Number.isFinite(Number(raw.ttlMs)) && Number(raw.ttlMs) > 0 ? Number(raw.ttlMs) : COHORT_STATS_TTL_MS;
   return { builtAt: raw.builtAt, ttlMs: ttl, result: raw.result };
 }
@@ -6703,18 +6829,24 @@ app.post("/api/admin/stats/decimal-cohort/rebuild", (req, res) => {
 const COHORT_PERFECT_SQUARE_LEVEL_COUNT = 4;
 
 function computePerfectSquareCohortResult() {
-  const personLnByLevel = collectPersonMeanLnByLevel(
+  const pack = collectPersonMeanLnByLevel(
     (mode) => mode === "perfectSquare",
     COHORT_PERFECT_SQUARE_LEVEL_COUNT
   );
+  const l1ByUser = collectArithmeticL1ByUser();
+  const gradeByUser = loadSchoolGradeByUsername();
+  const curriculum = readCurriculumSettingsFile().curriculum;
   const levels = [];
   for (let k = 0; k < COHORT_PERFECT_SQUARE_LEVEL_COUNT; k++) {
-    const lnQ = summarizeQuantiles(personLnByLevel[k]);
-    levels.push({
-      levelIndex: k,
-      cohortLnTimeCorrect: lnQ,
-      cohortLnTimeHistogram: buildLnHistogram(personLnByLevel[k], COHORT_HISTOGRAM_BIN_COUNT),
-    });
+    levels.push(
+      anchoredCohortLevelRow({
+        levelIndex: k,
+        cellByUser: CohortSpeedNorm.cellMapFromLevel(pack.byUser, k),
+        l1ByUser: l1ByUser,
+        gradeByUser: gradeByUser,
+        syncGrade: CohortSpeedNorm.syncGradeOf(curriculum, "perfectSquare", k),
+      })
+    );
   }
   return {
     ok: true,
@@ -6725,14 +6857,15 @@ function computePerfectSquareCohortResult() {
     minAttemptsForHeatmap: COHORT_MIN_ATTEMPTS_PER_USER_LEVEL,
     timeSpentMsCap: COHORT_MAX_TIME_SPENT_MS,
     timeSpentMsCapNote:
-      "答对题的 timeSpentMs 超过该毫秒数（默认 1 分钟）的记录不纳入速度侧。填空局正确率<50%的整局不纳入。全体常模按「人·档」计票。",
+      "答对题的 timeSpentMs 超过该毫秒数（默认 1 分钟）的记录不纳入速度侧。填空局正确率<50%的整局不纳入。全体常模按「人·档」计票，并以四则 L1 为锚、按同步年级及以上回推均值，ln-sd 固定 0.4。",
     levels,
+    ...cohortSpeedNormMeta(),
   };
 }
 
 function readCohortPerfectSquareStatsCache() {
   const raw = readJson(COHORT_PERFECT_SQUARE_STATS_FILE, null);
-  if (!raw || typeof raw.builtAt !== "number" || !raw.result || raw.result.ok !== true) return null;
+  if (!raw || typeof raw.builtAt !== "number" || !cohortCacheResultIsCurrent(raw.result)) return null;
   const ttl = Number.isFinite(Number(raw.ttlMs)) && Number(raw.ttlMs) > 0 ? Number(raw.ttlMs) : COHORT_STATS_TTL_MS;
   return { builtAt: raw.builtAt, ttlMs: ttl, result: raw.result };
 }
@@ -6841,9 +6974,9 @@ function collectPersonChoiceRunMeanLnByLevel(opts) {
   const resolveRunLevel = opts.resolveRunLevel;
   const levelFilter = typeof opts.levelFilter === "function" ? opts.levelFilter : null;
   const personLnByLevel = Array.from({ length: levelCount }, () => []);
+  const byUser = new Map();
 
   runsStore.forEachUserRuns((username, runs) => {
-    void username;
     const perLevel = Array.from({ length: levelCount }, () => []);
     (runs || []).forEach((r) => {
       if (normalizeRunMode(r.mode) !== modeWant) return;
@@ -6863,31 +6996,41 @@ function collectPersonChoiceRunMeanLnByLevel(opts) {
       if (!(msPerQ > 0) || !Number.isFinite(msPerQ) || msPerQ > COHORT_MAX_TIME_SPENT_MS) return;
       perLevel[lv].push(Math.log(msPerQ));
     });
+    const userLevels = Array.from({ length: levelCount }, () => null);
     for (let k = 0; k < levelCount; k += 1) {
       if (levelFilter && !levelFilter(k)) continue;
       if (!perLevel[k].length) continue;
       let sum = 0;
       for (let i = 0; i < perLevel[k].length; i += 1) sum += perLevel[k][i];
-      personLnByLevel[k].push(sum / perLevel[k].length);
+      const meanLn = sum / perLevel[k].length;
+      personLnByLevel[k].push(meanLn);
+      userLevels[k] = meanLn;
     }
+    byUser.set(username, userLevels);
   });
-  return personLnByLevel;
+  return { valuesByLevel: personLnByLevel, byUser: byUser };
 }
 
 function computeDivisibilityCohortResult() {
-  const personLnByLevel = collectPersonChoiceRunMeanLnByLevel({
+  const pack = collectPersonChoiceRunMeanLnByLevel({
     mode: "divisibility",
     levelCount: COHORT_DIVISIBILITY_LEVEL_COUNT,
     resolveRunLevel: resolveDivisibilityRunHeatLevelForCohort,
   });
+  const l1ByUser = collectArithmeticL1ByUser();
+  const gradeByUser = loadSchoolGradeByUsername();
+  const curriculum = readCurriculumSettingsFile().curriculum;
   const levels = [];
   for (let k = 0; k < COHORT_DIVISIBILITY_LEVEL_COUNT; k++) {
-    const lnQ = summarizeQuantiles(personLnByLevel[k]);
-    levels.push({
-      levelIndex: k,
-      cohortLnTimeCorrect: lnQ,
-      cohortLnTimeHistogram: buildLnHistogram(personLnByLevel[k], COHORT_HISTOGRAM_BIN_COUNT),
-    });
+    levels.push(
+      anchoredCohortLevelRow({
+        levelIndex: k,
+        cellByUser: CohortSpeedNorm.cellMapFromLevel(pack.byUser, k),
+        l1ByUser: l1ByUser,
+        gradeByUser: gradeByUser,
+        syncGrade: CohortSpeedNorm.syncGradeOf(curriculum, "divisibility", k),
+      })
+    );
   }
   return {
     ok: true,
@@ -6902,14 +7045,15 @@ function computeDivisibilityCohortResult() {
     choiceSpeedMinAccuracy: CHOICE_SPEED_MIN_ACCURACY,
     timeSpentMsCap: COHORT_MAX_TIME_SPENT_MS,
     timeSpentMsCapNote:
-      "二选一按局：题均=整局秒数×1000/题数；仅题数≥10且局准≥90%进速度常模。每人每档 1 票。Z5 不进热图/常模。",
+      "二选一按局：题均=整局秒数×1000/题数；仅题数≥10且局准≥90%进速度常模。每人每档 1 票。Z5 不进热图/常模。速度均值按四则 L1 锚与同步年级回推，ln-sd 固定 0.4。",
     levels,
+    ...cohortSpeedNormMeta(),
   };
 }
 
 function readCohortDivisibilityStatsCache() {
   const raw = readJson(COHORT_DIVISIBILITY_STATS_FILE, null);
-  if (!raw || typeof raw.builtAt !== "number" || !raw.result || raw.result.ok !== true) return null;
+  if (!raw || typeof raw.builtAt !== "number" || !cohortCacheResultIsCurrent(raw.result)) return null;
   const ttl = Number.isFinite(Number(raw.ttlMs)) && Number(raw.ttlMs) > 0 ? Number(raw.ttlMs) : COHORT_STATS_TTL_MS;
   return { builtAt: raw.builtAt, ttlMs: ttl, result: raw.result };
 }
@@ -6980,19 +7124,25 @@ function resolveExpandBracketsRunHeatLevelForCohort(r) {
 }
 
 function computeExpandBracketsCohortResult() {
-  const personLnByLevel = collectPersonChoiceRunMeanLnByLevel({
+  const pack = collectPersonChoiceRunMeanLnByLevel({
     mode: "expandBrackets",
     levelCount: COHORT_EXPAND_BRACKETS_LEVEL_COUNT,
     resolveRunLevel: resolveExpandBracketsRunHeatLevelForCohort,
   });
+  const l1ByUser = collectArithmeticL1ByUser();
+  const gradeByUser = loadSchoolGradeByUsername();
+  const curriculum = readCurriculumSettingsFile().curriculum;
   const levels = [];
   for (let k = 0; k < COHORT_EXPAND_BRACKETS_LEVEL_COUNT; k++) {
-    const lnQ = summarizeQuantiles(personLnByLevel[k]);
-    levels.push({
-      levelIndex: k,
-      cohortLnTimeCorrect: lnQ,
-      cohortLnTimeHistogram: buildLnHistogram(personLnByLevel[k], COHORT_HISTOGRAM_BIN_COUNT),
-    });
+    levels.push(
+      anchoredCohortLevelRow({
+        levelIndex: k,
+        cellByUser: CohortSpeedNorm.cellMapFromLevel(pack.byUser, k),
+        l1ByUser: l1ByUser,
+        gradeByUser: gradeByUser,
+        syncGrade: CohortSpeedNorm.syncGradeOf(curriculum, "expandBrackets", k),
+      })
+    );
   }
   return {
     ok: true,
@@ -7007,14 +7157,15 @@ function computeExpandBracketsCohortResult() {
     choiceSpeedMinAccuracy: CHOICE_SPEED_MIN_ACCURACY,
     timeSpentMsCap: COHORT_MAX_TIME_SPENT_MS,
     timeSpentMsCapNote:
-      "拆括号按局：题均=整局秒数×1000/题数；仅题数≥10且局准≥90%进速度常模。每人每档 1 票。L1–L5 全进。",
+      "拆括号按局：题均=整局秒数×1000/题数；仅题数≥10且局准≥90%进速度常模。每人每档 1 票。L1–L5 全进。速度均值按四则 L1 锚与同步年级回推，ln-sd 固定 0.4。",
     levels,
+    ...cohortSpeedNormMeta(),
   };
 }
 
 function readCohortExpandBracketsStatsCache() {
   const raw = readJson(COHORT_EXPAND_BRACKETS_STATS_FILE, null);
-  if (!raw || typeof raw.builtAt !== "number" || !raw.result || raw.result.ok !== true) return null;
+  if (!raw || typeof raw.builtAt !== "number" || !cohortCacheResultIsCurrent(raw.result)) return null;
   const ttl = Number.isFinite(Number(raw.ttlMs)) && Number(raw.ttlMs) > 0 ? Number(raw.ttlMs) : COHORT_STATS_TTL_MS;
   return { builtAt: raw.builtAt, ttlMs: ttl, result: raw.result };
 }
@@ -7092,9 +7243,8 @@ app.post("/api/admin/stats/expand-brackets-cohort/rebuild", (req, res) => {
 const PRIME_COHORT_MS_PER_Q_CAP = 60 * 1000;
 
 function computePrimeCompositeCohortResult() {
-  const personLns = [];
+  const cellByUser = new Map();
   runsStore.forEachUserRuns((username, runs) => {
-    void username;
     const lns = [];
     (runs || []).forEach((r) => {
       if (!isPrimeQualifyingRunForIndex(r)) return;
@@ -7115,9 +7265,9 @@ function computePrimeCompositeCohortResult() {
     if (!lns.length) return;
     let sum = 0;
     for (let i = 0; i < lns.length; i += 1) sum += lns[i];
-    personLns.push(sum / lns.length);
+    cellByUser.set(username, sum / lns.length);
   });
-  const lnQ = summarizeQuantiles(personLns);
+  const curriculum = readCurriculumSettingsFile().curriculum;
   return {
     ok: true,
     kind: "primeComposite",
@@ -7130,20 +7280,23 @@ function computePrimeCompositeCohortResult() {
     choiceSpeedMinAccuracy: CHOICE_SPEED_MIN_ACCURACY,
     timeSpentMsCap: PRIME_COHORT_MS_PER_Q_CAP,
     timeSpentMsCapNote:
-      "质数合数按局：题均=整局秒数×1000/题数；仅题数≥10且局准≥90%进速度常模。每人 1 票。",
+      "质数合数按局：题均=整局秒数×1000/题数；仅题数≥10且局准≥90%进速度常模。每人 1 票。速度均值按四则 L1 锚与同步年级回推，ln-sd 固定 0.4。",
     levels: [
-      {
+      anchoredCohortLevelRow({
         levelIndex: 0,
-        cohortLnTimeCorrect: lnQ,
-        cohortLnTimeHistogram: buildLnHistogram(personLns, COHORT_HISTOGRAM_BIN_COUNT),
-      },
+        cellByUser: cellByUser,
+        l1ByUser: collectArithmeticL1ByUser(),
+        gradeByUser: loadSchoolGradeByUsername(),
+        syncGrade: CohortSpeedNorm.syncGradeOf(curriculum, "primeComposite", 0),
+      }),
     ],
+    ...cohortSpeedNormMeta(),
   };
 }
 
 function readCohortPrimeCompositeStatsCache() {
   const raw = readJson(COHORT_PRIME_COMPOSITE_STATS_FILE, null);
-  if (!raw || typeof raw.builtAt !== "number" || !raw.result || raw.result.ok !== true) return null;
+  if (!raw || typeof raw.builtAt !== "number" || !cohortCacheResultIsCurrent(raw.result)) return null;
   const ttl = Number.isFinite(Number(raw.ttlMs)) && Number(raw.ttlMs) > 0 ? Number(raw.ttlMs) : COHORT_STATS_TTL_MS;
   return { builtAt: raw.builtAt, ttlMs: ttl, result: raw.result };
 }
@@ -7232,7 +7385,7 @@ const COHORT_FACTORS_MULTIPLES_Y12_EPOCH_MS =
     : Date.parse("2026-12-02T16:00:00.000Z");
 
 function computeFactorsMultiplesCohortResult() {
-  const fillLns = collectPersonMeanLnByLevel(
+  const pack = collectPersonMeanLnByLevel(
     (mode) => mode === "factorsMultiples",
     COHORT_FACTORS_MULTIPLES_LEVEL_COUNT,
     (a, r) => {
@@ -7245,16 +7398,21 @@ function computeFactorsMultiplesCohortResult() {
       return li;
     }
   );
+  const l1ByUser = collectArithmeticL1ByUser();
+  const gradeByUser = loadSchoolGradeByUsername();
+  const curriculum = readCurriculumSettingsFile().curriculum;
   const levels = [];
   for (let k = 0; k < COHORT_FACTORS_MULTIPLES_LEVEL_COUNT; k++) {
-    const arr = fillLns[k];
-    const lnQ = summarizeQuantiles(arr);
-    levels.push({
-      levelIndex: k,
-      cohortLnTimeCorrect: lnQ,
-      cohortLnTimeHistogram: buildLnHistogram(arr, COHORT_HISTOGRAM_BIN_COUNT),
-      speedGrain: "attempts",
-    });
+    levels.push(
+      anchoredCohortLevelRow({
+        levelIndex: k,
+        cellByUser: CohortSpeedNorm.cellMapFromLevel(pack.byUser, k),
+        l1ByUser: l1ByUser,
+        gradeByUser: gradeByUser,
+        syncGrade: CohortSpeedNorm.syncGradeOf(curriculum, "factorsMultiples", k),
+        speedGrain: "attempts",
+      })
+    );
   }
   return {
     ok: true,
@@ -7267,14 +7425,15 @@ function computeFactorsMultiplesCohortResult() {
     y12EpochMs: COHORT_FACTORS_MULTIPLES_Y12_EPOCH_MS,
     timeSpentMsCap: COHORT_MAX_TIME_SPENT_MS,
     timeSpentMsCapNote:
-      "Y1–Y6 填空按答对题 timeSpentMs；局准<50%整局不纳入。Y1–Y2 仅计入 2026-12-03 00:00（沪）及之后的局。每人每档 1 票。",
+      "Y1–Y6 填空按答对题 timeSpentMs；局准<50%整局不纳入。Y1–Y2 仅计入 2026-12-03 00:00（沪）及之后的局。每人每档 1 票。速度均值按四则 L1 锚与同步年级回推，ln-sd 固定 0.4。",
     levels,
+    ...cohortSpeedNormMeta(),
   };
 }
 
 function readCohortFactorsMultiplesStatsCache() {
   const raw = readJson(COHORT_FACTORS_MULTIPLES_STATS_FILE, null);
-  if (!raw || typeof raw.builtAt !== "number" || !raw.result || raw.result.ok !== true) return null;
+  if (!raw || typeof raw.builtAt !== "number" || !cohortCacheResultIsCurrent(raw.result)) return null;
   const ttl = Number.isFinite(Number(raw.ttlMs)) && Number(raw.ttlMs) > 0 ? Number(raw.ttlMs) : COHORT_STATS_TTL_MS;
   return { builtAt: raw.builtAt, ttlMs: ttl, result: raw.result };
 }
@@ -8014,6 +8173,14 @@ app.listen(PORT, () => {
       "[wrongbook] legacy divisibility strip failed",
       e && e.message ? e.message : e
     );
+  }
+  try {
+    if (!allCohortCachesCurrent()) {
+      rebuildAllCohortCaches(Date.now());
+      console.log("[cohort] rebuilt speed norms with L1 grade anchor");
+    }
+  } catch (e) {
+    console.warn("[cohort] speed norm rebuild failed", e && e.message ? e.message : e);
   }
   console.log(`Jarvis Math Lab API 运行在 http://localhost:${PORT}`);
 });
