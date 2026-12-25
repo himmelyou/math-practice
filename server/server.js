@@ -1053,11 +1053,32 @@ function rebuildDivisibilityPerfectRankingFromRuns() {
 const SURVIVAL_UNLOCK_L16_INDEX = 15;
 const SURVIVAL_HEATMAP_PASS_ACCURACY = 0.95;
 
+function trainingRunCountsForUnlock(r) {
+  if (!r || normalizeRunMode(r.mode) !== "training") return false;
+  if (r.abandoned === true) return false;
+  if (r.trainingMeta && r.trainingMeta.abandoned === true) return false;
+  if (r.comboOnly === true) return false;
+  return true;
+}
+
+/** L16 通关只认 L16 本关（index 15）的 cleared 训练局；L17+ 不能回头点亮此旗。 */
 function runsHaveTrainingL16Cleared(runs) {
   return (runs || []).some((r) => {
-    if (normalizeRunMode(r.mode) !== "training") return false;
+    if (!trainingRunCountsForUnlock(r)) return false;
     if (r.cleared !== true) return false;
-    return Number(r.maxLevel) >= SURVIVAL_UNLOCK_L16_INDEX;
+    return Number(r.maxLevel) === SURVIVAL_UNLOCK_L16_INDEX;
+  });
+}
+
+/** L16 及以上任意一局错≤1 → 可把解锁抬到隐藏档顶（L20 可玩，index 19）。 */
+function runsHaveTrainingHiddenTopUnlock(runs) {
+  return (runs || []).some((r) => {
+    if (!trainingRunCountsForUnlock(r)) return false;
+    const lv = Number(r.maxLevel);
+    if (!Number.isFinite(lv) || Math.floor(lv) < SURVIVAL_UNLOCK_L16_INDEX) return false;
+    if (r.wrongCount == null || r.wrongCount === "") return false;
+    const wrong = Number(r.wrongCount);
+    return Number.isFinite(wrong) && wrong <= 1;
   });
 }
 
@@ -1917,9 +1938,26 @@ function runsMaxTrainingLevel(runs) {
   return best;
 }
 
+function storedTrainingUnlockedMax(u) {
+  return typeof u.levelTrainingUnlockedMax === "number" && Number.isFinite(u.levelTrainingUnlockedMax)
+    ? Math.floor(u.levelTrainingUnlockedMax)
+    : 0;
+}
+
+/** L16+ 0/1 错局 → unlockedMax 至少到隐藏档顶。只升不降。 */
+function ensureTrainingUnlockedMaxForHiddenTop(u, runs) {
+  if (!u) return false;
+  if (!runsHaveTrainingHiddenTopUnlock(runs)) return false;
+  const cur = storedTrainingUnlockedMax(u);
+  if (cur >= TRAINING_CONTENT_MAX_INDEX) return false;
+  u.levelTrainingUnlockedMax = TRAINING_CONTENT_MAX_INDEX;
+  return true;
+}
+
 /**
- * 按通关证据 + 训练/闯关进度重算 unlockedMax（可升可降）。
- * 有 L16 通关 → 至少 16，并保留已高于 16 的合法进度；无通关 → 封顶公开档 15。
+ * 按证据重算 unlockedMax（只升不降）。
+ * 公开档看训练/闯关进度；L16 本关通关 → 至少 16；L16+ 0/1 错 → 至少隐藏档顶 19。
+ * 已写下的水位一律保留，避免任务开打后的解锁被压回去。
  */
 function computeTrainingUnlockedMaxFromEvidence(u, runs) {
   const publicMax = SURVIVAL_UNLOCK_L16_INDEX; // 15
@@ -1938,20 +1976,16 @@ function computeTrainingUnlockedMaxFromEvidence(u, runs) {
 
   let derived = 0;
   if (typeof tip === "number" && Number.isFinite(tip) && tip >= 0) {
-    derived = Math.max(derived, Math.floor(tip));
+    derived = Math.max(derived, Math.min(publicMax, Math.floor(tip)));
   }
-  if (maxTrain >= 0) derived = Math.max(derived, maxTrain);
+  if (maxTrain >= 0) derived = Math.max(derived, Math.min(publicMax, maxTrain));
   derived = Math.max(derived, chBest);
 
-  if (hasClear) {
-    const cur =
-      typeof u.levelTrainingUnlockedMax === "number" && Number.isFinite(u.levelTrainingUnlockedMax)
-        ? Math.floor(u.levelTrainingUnlockedMax)
-        : 0;
-    const keepHigh = cur > l17Unlock ? cur : l17Unlock;
-    return Math.min(TRAINING_UNLOCK_CAP, Math.max(l17Unlock, keepHigh, Math.min(publicMax, derived)));
-  }
-  return Math.min(publicMax, Math.max(0, derived));
+  let after = Math.max(0, derived);
+  if (hasClear) after = Math.max(after, l17Unlock);
+  if (runsHaveTrainingHiddenTopUnlock(runs)) after = Math.max(after, TRAINING_CONTENT_MAX_INDEX);
+  after = Math.max(after, storedTrainingUnlockedMax(u));
+  return Math.min(TRAINING_UNLOCK_CAP, after);
 }
 
 function trainingUnlockToLevelLabel(unlockIndex) {
@@ -1967,8 +2001,8 @@ function trainingUnlockToLevelLabel(unlockIndex) {
 }
 
 /**
- * 全体重算训练解锁水位（可降）：补 L16 通关旗；按证据写 unlockedMax / tip。
- * dryRun=true 只预览不写盘；回报降到各等级的人数。
+ * 全体重算训练解锁水位（只升不降）：补 L16 通关旗；按证据抬 unlockedMax / 修 tip。
+ * dryRun=true 只预览不写盘。
  */
 function backfillTrainingL17UnlockAll(opts) {
   const dryRun = !!(opts && opts.dryRun);
@@ -2005,8 +2039,7 @@ function backfillTrainingL17UnlockAll(opts) {
     }
 
     const afterUnlock = computeTrainingUnlockedMaxFromEvidence(u, runs);
-    const tipCap =
-      u.trainingL16Cleared === true ? TRAINING_CONTENT_MAX_INDEX : SURVIVAL_UNLOCK_L16_INDEX;
+    const tipCap = Math.min(afterUnlock, TRAINING_CONTENT_MAX_INDEX);
     let nextTip;
     if (typeof beforeTip === "number" && beforeTip >= 0 && beforeTip <= afterUnlock) {
       nextTip = Math.min(beforeTip, afterUnlock, tipCap);
@@ -2090,9 +2123,9 @@ function backfillTrainingL17UnlockAll(opts) {
     changed: changed.slice(0, 80),
     note:
       dryRun
-        ? "dry-run：未写盘。按通关证据重算 unlockedMax（可降）；tip=-1 不再当通关。"
+        ? "dry-run：未写盘。按证据重算 unlockedMax（只升不降）；tip=-1 不再当通关。"
         : changed.length
-          ? "已写入 users.json（按证据重算，可降）。"
+          ? "已写入 users.json（按证据重算，只升不降）。"
           : "无需改动。",
   };
 }
@@ -2135,6 +2168,7 @@ function recomputeSurvivalUnlockFlags(u, runs) {
     }
   }
   if (ensureTrainingUnlockedMaxForL16Clear(u)) changed = true;
+  if (ensureTrainingUnlockedMaxForHiddenTop(u, runs)) changed = true;
   return changed;
 }
 

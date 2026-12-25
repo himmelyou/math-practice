@@ -325,7 +325,7 @@
           <button type="button" id="jml-btn-backfill-monthly-ever-accurate" class="jml-btn jml-btn-primary" title="不重算热图：缺月用上月副本、缺类继承、并打 everAccurate / bestAvgSec">补齐快照热图继承</button>
           <button type="button" id="jml-btn-rebuild-monthly-snapshots" class="jml-btn" title="全体学员：按每月末局重建热图与概览同口径 progress（从 runs 倒推；覆盖其快照）">重建全体月度快照</button>
           <button type="button" id="jml-btn-shift-arith-hidden-index" class="jml-btn jml-btn-primary" title="旧训练 L17–L19 下标 +1；新 L17 留给减法。先预览再写盘，只执行一次">迁移隐藏档下标</button>
-          <button type="button" id="jml-btn-backfill-training-l17-unlock" class="jml-btn" title="按通关证据重算全员训练 unlockedMax（可降）；修正误抬的 L17">重算训练解锁</button>
+          <button type="button" id="jml-btn-backfill-training-l17-unlock" class="jml-btn" title="按证据重算全员训练 unlockedMax（只升不降）；L16 本关通关或 L16+ 错≤1 可抬隐藏档">重算训练解锁</button>
           <button type="button" id="jml-btn-backfill-prime-played" class="jml-btn" title="按 runs 重算质数合数玩过/通关：玩过=至少一局≥10题；通关=cleared/perfect/score≥250">重算质数玩过</button>
         </div>
         <div class="jml-placeholder-panel" style="margin-top:16px;">
@@ -350,10 +350,10 @@
           </ol>
           <p><strong>重算训练解锁</strong></p>
           <ol style="margin:8px 0 12px 18px;padding:0;line-height:1.6;">
-            <li>扫 runs 补 <code>trainingL16Cleared</code>（训练 L16 cleared 局）</li>
-            <li>有通关证据 → <code>unlockedMax≥16</code>（L17）；无证据 → 按训练/闯关进度重算并<strong>封顶 L16</strong>（可下调）</li>
-            <li>不再把 tip=<code>-1</code> 当通关；异常 tip 一并修好</li>
-            <li>先 dry-run：汇报降到各等级人数，确认后再写盘</li>
+            <li>扫 runs 补 <code>trainingL16Cleared</code>（只认训练 <strong>L16 本关</strong> cleared 局）</li>
+            <li>L16 通关 → <code>unlockedMax≥16</code>；L16 及以上任意一局错≤1 → 抬到隐藏档顶 <code>19</code>（L20 可玩）</li>
+            <li>已有 <code>unlockedMax</code> 只升不降；不再把 tip=<code>-1</code> 当通关；异常 tip 一并修好</li>
+            <li>先 dry-run：汇报升降人数，确认后再写盘</li>
           </ol>
           <p class="muted" style="margin:0;">操作前请先在「系统备份」Tab 下载备份。</p>
         </div>
