@@ -4319,13 +4319,29 @@
       }
       return false;
     });
+    function adviceCloseTs(s) {
+      var completed = Number(s && s.completedAt);
+      if (Number.isFinite(completed) && completed > 0) return completed;
+      var closed = Number(s && s.closedAt);
+      if (Number.isFinite(closed) && closed > 0) return closed;
+      return 0;
+    }
     var doneSteps = (advice.queue || [])
       .filter(function (s) {
         if (!s || (s.status !== 'success' && s.status !== 'fail')) return false;
         if (todayKey && s.chinaDay === todayKey) return false;
         return true;
       })
-      .reverse();
+      .sort(function (a, b) {
+        var db = adviceCloseTs(b);
+        var da = adviceCloseTs(a);
+        if (db !== da) return db - da;
+        var ib = String((b && b.id) || '');
+        var ia = String((a && a.id) || '');
+        if (ib < ia) return -1;
+        if (ib > ia) return 1;
+        return 0;
+      });
     function adviceTileHtml(step, empty) {
       if (empty) {
         return '<div class="jml-advice-tile jml-advice-tile--empty"></div>';

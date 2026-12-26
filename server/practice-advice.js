@@ -1927,12 +1927,34 @@
     });
   }
 
+  function cooldownCloseTs(t) {
+    var completed = Number(t && t.completedAt);
+    if (Number.isFinite(completed) && completed > 0) return completed;
+    var closed = Number(t && t.closedAt);
+    if (Number.isFinite(closed) && closed > 0) return closed;
+    return 0;
+  }
+
+  /** 冷却窗按完成时间早→晚；同刻用 id 稳住。 */
+  function sortCooldownByCloseTs(list) {
+    return (list || []).slice().sort(function (a, b) {
+      var da = cooldownCloseTs(a);
+      var db = cooldownCloseTs(b);
+      if (da !== db) return da - db;
+      var ia = String((a && a.id) || "");
+      var ib = String((b && b.id) || "");
+      if (ia < ib) return -1;
+      if (ia > ib) return 1;
+      return 0;
+    });
+  }
+
   function cooldownTasks(plan) {
-    return (plan.tasks || []).filter(isCooldownTask);
+    return sortCooldownByCloseTs((plan.tasks || []).filter(isCooldownTask));
   }
 
   function trimDone(done) {
-    var list = (done || []).slice();
+    var list = sortCooldownByCloseTs(done);
     while (list.length > COMPLETED_MAX) list.shift();
     return list;
   }
@@ -2080,7 +2102,7 @@
       if (!keepOpenTask(t, ctx, keepExisting)) return;
       board.push(t);
     });
-    archive = trimDone(archive);
+    archive = trimDone(sortCooldownByCloseTs(archive));
     var stickyWrong = board.some(function (t) {
       return t && (t.status === "active" || t.status === "pending") && t.action === "wrongbook";
     });
@@ -3068,6 +3090,7 @@
         tileProgress: tileProgress(t),
         tileWhy: tileWhy(t),
         completedAt: t.completedAt || null,
+        closedAt: t.closedAt || null,
         chinaDay: t.chinaDay || "",
       };
     });
