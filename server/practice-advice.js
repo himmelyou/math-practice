@@ -1,5 +1,6 @@
 /**
- * 练习建议 v0.64：自由格黄橙先模式覆盖（每模式至多 1）；开新/绿补仍按原模式序。
+ * 练习建议 v0.65：绿补薄样本改看有效局数 runNEff（按局用 nEff，按题用 nEff÷每局题数）。
+ * v0.64：自由格黄橙先模式覆盖（每模式至多 1）；开新/绿补仍按原模式序。
  * v0.63：补空洞只认已学·同步，不补超前空档。
  * v0.62：四则硬留不熟练/黄橙只数已学·同步（判定条件不变；超前不抬硬留）。
  * 冲榜「L1–L16 无黄橙」仍看公开全档。
@@ -32,7 +33,7 @@
  * v0.35：四则未流畅先占座。v0.34：成功线冻结。
  */
 (function (root) {
-  var RULE_VERSION = "0.64-provisional";
+  var RULE_VERSION = "0.65-provisional";
   /** 旧质数合数局：掌握 50 题 ×5 分，与成就 isPrimeCompositeRunCompleted 同口径 */
   var PRIME_CLEAR_SCORE = 250;
   var Modes = null;
@@ -100,6 +101,10 @@
   var FOUNDATION_FAST_PCT = 40;
   /** Q12：相邻低级在慢区压过「高 10 分位」的倍率 */
   var FOUNDATION_RATIO = 1.15;
+  /** v0.65：绿补薄样本按有效局数；满 4 局视为够（旧 80 题÷20） */
+  var FILLER_THIN_ENOUGH_RUNS = 4;
+  /** v0.65：薄项 (4−runNEff)×8，上限 32，对齐旧 (80−n)×0.4 */
+  var FILLER_THIN_WEIGHT = 8;
   /** 黄橙洞分权重（v0.53）：rem×100 + (100−准%)×5 + 分位×2 */
   var HOLE_REM_WEIGHT = 100;
   var HOLE_ACC_WEIGHT = 5;
@@ -265,7 +270,90 @@
     for (var i = 0; i < list.length; i += 1) {
       if (list[i] && list[i].levelIndex === k) return list[i];
     }
-    return list[k] || { levelIndex: k, active: false, n: 0, p: null, tooSlow: false, fluent: false };
+    return (
+      list[k] || {
+        levelIndex: k,
+        active: false,
+        n: 0,
+        nEff: null,
+        sampleUnit: null,
+        p: null,
+        tooSlow: false,
+        fluent: false,
+      }
+    );
+  }
+
+  function cellSampleN(cell) {
+    return cell && Number.isFinite(Number(cell.n)) ? Number(cell.n) : 0;
+  }
+
+  function cellSampleNEff(cell, n) {
+    if (cell && cell.nEff != null && Number.isFinite(Number(cell.nEff))) return Number(cell.nEff);
+    return n;
+  }
+
+  function sampleUnitOfCell(cell, modeId) {
+    if (cell && (cell.sampleUnit === "runs" || cell.sampleUnit === "attempts")) return cell.sampleUnit;
+    if (Modes && typeof Modes.sampleUnitForMode === "function") return Modes.sampleUnitForMode(modeId);
+    if (modeId === "divisibility" || modeId === "expandBrackets" || modeId === "primeComposite") return "runs";
+    return "attempts";
+  }
+
+  function questionsPerRunOf(modeId, levelIndex) {
+    if (Modes && typeof Modes.questionsPerRun === "function") {
+      var q = Modes.questionsPerRun(modeId, levelIndex);
+      if (q > 0) return q;
+    }
+    return 20;
+  }
+
+  /** 建议行样本：原始 n 仍保留；绿补薄项只读 runNEff。 */
+  function attachSampleFields(row, cell, modeId, levelIndex) {
+    var n = cellSampleN(cell);
+    var nEff = cellSampleNEff(cell, n);
+    var sampleUnit = sampleUnitOfCell(cell, modeId);
+    var qpr = questionsPerRunOf(modeId, levelIndex);
+    var itemN = null;
+    var runN = null;
+    var itemNEff = null;
+    var runNEff = 0;
+    if (sampleUnit === "runs") {
+      runN = n;
+      runNEff = nEff;
+      if (qpr > 0) {
+        itemN = n * qpr;
+        itemNEff = nEff * qpr;
+      }
+    } else {
+      itemN = n;
+      itemNEff = nEff;
+      if (qpr > 0) {
+        runN = n / qpr;
+        runNEff = nEff / qpr;
+      }
+    }
+    row.n = n;
+    row.nEff = nEff;
+    row.sampleUnit = sampleUnit;
+    row.questionsPerRun = qpr;
+    row.itemN = itemN;
+    row.runN = runN;
+    row.itemNEff = itemNEff;
+    row.runNEff = runNEff;
+    return row;
+  }
+
+  function fillerRunNEff(row) {
+    if (row && row.runNEff != null && Number.isFinite(Number(row.runNEff))) return Number(row.runNEff);
+    if (!row) return 0;
+    var n = row.n != null && Number.isFinite(Number(row.n)) ? Number(row.n) : 0;
+    var nEff = row.nEff != null && Number.isFinite(Number(row.nEff)) ? Number(row.nEff) : n;
+    var modeId = row.isPrimeY0 ? "primeComposite" : row.modeId || "training";
+    var sampleUnit = row.sampleUnit === "runs" || row.sampleUnit === "attempts" ? row.sampleUnit : sampleUnitOfCell(null, modeId);
+    if (sampleUnit === "runs") return nEff;
+    var qpr = row.questionsPerRun > 0 ? Number(row.questionsPerRun) : questionsPerRunOf(modeId, row.levelIndex);
+    return qpr > 0 ? nEff / qpr : 0;
   }
 
   function timePctVal(row) {
@@ -403,14 +491,18 @@
     return rem * HOLE_REM_WEIGHT + (100 - pPct) * HOLE_ACC_WEIGHT + tp * HOLE_SPEED_WEIGHT;
   }
 
-  /** 已学流畅档：准度离 97% + 地基加权速度项 + 样本偏薄。越大越该补进未完成。 */
+  /** 已学流畅档：准度离 97% + 地基加权速度项 + 有效局数偏薄。越大越该补进未完成。 */
   function fillerScore(row) {
     if (!row || !inSchoolPrior(row.prior)) return -1;
     if (row.stage === "no_data" || row.stage === "weak" || row.stage === "shaky") return -1;
     var p = row.p != null && Number.isFinite(Number(row.p)) ? Number(row.p) : 1;
     var accFrag = Math.max(0, HEAT_P_STABLE - p) * 1000;
     var spd = speedFoundationTerm(row);
-    var thin = row.n > 0 && row.n < 80 ? (80 - row.n) * 0.4 : 0;
+    var runNEff = fillerRunNEff(row);
+    var thin =
+      runNEff > 0 && runNEff < FILLER_THIN_ENOUGH_RUNS
+        ? (FILLER_THIN_ENOUGH_RUNS - runNEff) * FILLER_THIN_WEIGHT
+        : 0;
     var s = accFrag + spd + thin;
     return s > 0 ? s : -1;
   }
@@ -472,16 +564,15 @@
       var cell = getCell(cells, i);
       var blocked = arithRowBlocked(i);
       var prior = curriculumPrior(grade, i);
-      var n = cell && Number.isFinite(Number(cell.n)) ? Number(cell.n) : 0;
       var p = cell && cell.p != null && Number.isFinite(Number(cell.p)) ? Number(cell.p) : null;
       var row = {
+        modeId: "training",
         levelIndex: i,
         L: i + 1,
         levelLabel: levelLabel(i),
         prior: prior,
         priorLabel: PRIOR_LABEL[prior] || prior,
         stage: classifyStage(cell, prior),
-        n: n,
         p: p,
         pPct: pctText(p),
         tooSlow: !!(cell && cell.tooSlow),
@@ -495,6 +586,7 @@
             : null,
         blocked: blocked,
       };
+      attachSampleFields(row, cell, "training", i);
       row.stageLabel = stageLabelOf(row);
       rows.push(row);
     }
@@ -1028,7 +1120,6 @@
       var cell = getCell(cells, i);
       var prior = priorFn(grade, i);
       if (prior === "blocked") prior = "ahead";
-      var n = cell && Number.isFinite(Number(cell.n)) ? Number(cell.n) : 0;
       var p = cell && cell.p != null && Number.isFinite(Number(cell.p)) ? Number(cell.p) : null;
       var row = {
         modeId: modeId || "training",
@@ -1038,7 +1129,6 @@
         prior: prior,
         priorLabel: PRIOR_LABEL[prior] || prior,
         stage: classifyStage(cell, prior),
-        n: n,
         p: p,
         pPct: pctText(p),
         tooSlow: !!(cell && cell.tooSlow),
@@ -1051,6 +1141,7 @@
             ? Number(cell.meanLnCorrect)
             : null,
       };
+      attachSampleFields(row, cell, modeId || "training", i);
       row.stageLabel =
         row.stage === "weak"
           ? "弱"
@@ -1071,6 +1162,8 @@
       levelIndex: -1,
       active: false,
       n: 0,
+      nEff: null,
+      sampleUnit: "runs",
       p: null,
       timePct: null,
       tooSlow: false,
@@ -1095,7 +1188,6 @@
     var cell = y0Cell && typeof y0Cell === "object" ? y0Cell : emptyPrimeY0HeatCell();
     var priorRaw = resolveModePrior("factorsMultiples", grade, -1);
     var prior = priorRaw === "blocked" ? "ahead" : priorRaw;
-    var n = cell && Number.isFinite(Number(cell.n)) ? Number(cell.n) : 0;
     var p = cell && cell.p != null && Number.isFinite(Number(cell.p)) ? Number(cell.p) : null;
     var row = {
       modeId: "factorsMultiples",
@@ -1105,7 +1197,6 @@
       prior: prior,
       priorLabel: PRIOR_LABEL[prior] || prior,
       stage: classifyStage(cell, prior),
-      n: n,
       p: p,
       pPct: pctText(p),
       tooSlow: !!(cell && cell.tooSlow),
@@ -1123,6 +1214,7 @@
       isPrimeY0: true,
       blocked: priorRaw === "blocked",
     };
+    attachSampleFields(row, cell, "primeComposite", -1);
     row.stageLabel =
       row.stage === "weak"
         ? "弱"
@@ -1802,7 +1894,7 @@
     if (needScan && !heatmapIsEmpty(ctx.rows) && !isRetryClearScan(ctx) && !elevateScan) {
       stream.push({ kind: "scan", scan: ctx.scan, tier: "scan" });
     }
-    /** 绿补：四则与其它模式同一池，按 fillerScore 跨模式比（公式不变）。 */
+    /** 绿补：四则与其它模式同一池，按 fillerScore 跨模式比（v0.65 薄项改有效局数）。 */
     var greenPool = [];
     (ctx.rows || []).forEach(function (r) {
       if (fillerScore(r) > 0) greenPool.push({ kind: "training", row: r, tier: "fill" });
@@ -3252,7 +3344,13 @@
         FOUNDATION_FAST_PCT +
         " 只比分位；否则 ×" +
         FOUNDATION_RATIO +
-        "^本线 rem（L16=0；加减含 L17+）",
+        "^本线 rem（L16=0；加减含 L17+）。v0.65 薄样本按有效局数：runNEff<" +
+        FILLER_THIN_ENOUGH_RUNS +
+        " 则 (" +
+        FILLER_THIN_ENOUGH_RUNS +
+        "−runNEff)×" +
+        FILLER_THIN_WEIGHT +
+        "；按局模式直接用 nEff，按题模式 nEff÷每局题数",
       "Q13 黄橙与热图二维上色对齐：橙=准<90%或timePct≥" +
         HEAT_PCT_PLUS1 +
         "；黄=准<95%或timePct≥" +
@@ -3512,6 +3610,8 @@
         Q11_completedMax: COMPLETED_MAX,
         Q12_foundationFastPct: FOUNDATION_FAST_PCT,
         Q12_foundationRatio: FOUNDATION_RATIO,
+        Q12_fillerThinEnoughRuns: FILLER_THIN_ENOUGH_RUNS,
+        Q12_fillerThinWeight: FILLER_THIN_WEIGHT,
         Q13_holeFoundationStep: HOLE_FOUNDATION_STEP,
         Q13_heatPctPlus1: HEAT_PCT_PLUS1,
         Q14_openWhenSchoolGreen: true,
@@ -3556,6 +3656,8 @@
     SCAN_CLEAR_IMPROVE: SCAN_CLEAR_IMPROVE,
     FOUNDATION_FAST_PCT: FOUNDATION_FAST_PCT,
     FOUNDATION_RATIO: FOUNDATION_RATIO,
+    FILLER_THIN_ENOUGH_RUNS: FILLER_THIN_ENOUGH_RUNS,
+    FILLER_THIN_WEIGHT: FILLER_THIN_WEIGHT,
     HOLE_FOUNDATION_STEP: HOLE_FOUNDATION_STEP,
     HOLE_REM_WEIGHT: HOLE_REM_WEIGHT,
     HOLE_ACC_WEIGHT: HOLE_ACC_WEIGHT,
@@ -3570,6 +3672,8 @@
     modeFoundationRemaining: modeFoundationRemaining,
     foundationRemainingForRow: foundationRemainingForRow,
     fillerScore: fillerScore,
+    fillerRunNEff: fillerRunNEff,
+    attachSampleFields: attachSampleFields,
     holeScore: holeScore,
     uniqueSeeds: uniqueSeeds,
     seedCoverageMode: seedCoverageMode,

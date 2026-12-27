@@ -121,6 +121,44 @@ function modeAllowed(modeId, grade) {
   return false;
 }
 
+/**
+ * 热图窗口单位：整除 / 拆括号 / 质数 Y0 按局；其余按题。
+ * 与 stats-heatmap-browser sampleUnit 对齐。
+ */
+function sampleUnitForMode(modeId) {
+  if (modeId === "divisibility" || modeId === "expandBrackets" || modeId === "primeComposite") {
+    return "runs";
+  }
+  return "attempts";
+}
+
+/**
+ * 该关标准一局题数。绿补把按题 nEff 换成有效局数时作分母。
+ * 四则标准局 20（训练固定 20；热图仍混闯关/生存）。
+ * 因倍 Y1/Y2=28、Y3–Y6=24；平方 [20,24,30,26]；小数 D5=30。
+ */
+function questionsPerRun(modeId, levelIndex) {
+  var lv = Math.floor(Number(levelIndex));
+  if (!Number.isFinite(lv)) lv = 0;
+  if (!modeId || modeId === "training" || modeId === "arithmetic" || modeId === "level" || modeId === "survival") {
+    return 20;
+  }
+  if (modeId === "perfectSquare") {
+    var ps = [20, 24, 30, 26];
+    return ps[lv] > 0 ? ps[lv] : 20;
+  }
+  if (modeId === "factorsMultiples") {
+    if (lv < 0) return 50;
+    if (lv === 0 || lv === 1) return 28;
+    return 24;
+  }
+  if (modeId === "decimal") return lv === 4 ? 30 : 20;
+  if (modeId === "divisibility") return 24;
+  if (modeId === "expandBrackets") return 20;
+  if (modeId === "primeComposite") return 50;
+  return 20;
+}
+
 module.exports = {
   SPECIAL_ORDER: SPECIAL_ORDER,
   MODE_META: MODE_META,
@@ -129,4 +167,6 @@ module.exports = {
   modeLevelLabel: modeLevelLabel,
   modeCurriculumPrior: modeCurriculumPrior,
   modeAllowed: modeAllowed,
+  sampleUnitForMode: sampleUnitForMode,
+  questionsPerRun: questionsPerRun,
 };
