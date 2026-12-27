@@ -6376,6 +6376,7 @@
     let survivalTimeLeft = 0;
     let survivalTimerId = null;
     let runScore = 0;
+    let lastAwardedRunScore = null;
     let consecutiveCorrect = 0;
     let gameStartTime = 0;
     let questionShownAt = 0;
@@ -6710,6 +6711,7 @@
         updateTopTitleForCurrentView: updateTopTitleForCurrentView,
         updateGlobalBackButtonState: updateGlobalBackButtonState,
         appendRun: appendRun,
+        getLastAwardedRunScore: function () { return lastAwardedRunScore; },
         buildSingleLevelSpeedMeta: buildSingleLevelSpeedMeta,
         recordWrongAnswer: recordWrongAnswer,
         formatCompactRunTime: formatCompactRunTime,
@@ -6786,6 +6788,7 @@
         updateTopTitleForCurrentView: updateTopTitleForCurrentView,
         updateGlobalBackButtonState: updateGlobalBackButtonState,
         appendRun: appendRun,
+        getLastAwardedRunScore: function () { return lastAwardedRunScore; },
         buildSingleLevelSpeedMeta: buildSingleLevelSpeedMeta,
         recordWrongAnswer: recordWrongAnswer,
         formatCompactRunTime: formatCompactRunTime,
@@ -6860,6 +6863,7 @@
         updateTopTitleForCurrentView: updateTopTitleForCurrentView,
         updateGlobalBackButtonState: updateGlobalBackButtonState,
         appendRun: appendRun,
+        getLastAwardedRunScore: function () { return lastAwardedRunScore; },
         buildSingleLevelSpeedMeta: buildSingleLevelSpeedMeta,
         recordWrongAnswer: recordWrongAnswer,
         formatCompactRunTime: formatCompactRunTime,
@@ -6935,6 +6939,7 @@
         updateTopTitleForCurrentView: updateTopTitleForCurrentView,
         updateGlobalBackButtonState: updateGlobalBackButtonState,
         appendRun: appendRun,
+        getLastAwardedRunScore: function () { return lastAwardedRunScore; },
         buildSingleLevelSpeedMeta: buildSingleLevelSpeedMeta,
         recordWrongAnswer: recordWrongAnswer,
         formatCompactRunTime: formatCompactRunTime,
@@ -13630,6 +13635,32 @@
       if (window.JmlAchievementsClient && typeof JmlAchievementsClient.applySync === "function") {
         JmlAchievementsClient.applySync(sync);
       }
+      applyAwardedRunScoreToUi(sync);
+    }
+
+    function resetLastAwardedRunScore() {
+      lastAwardedRunScore = null;
+    }
+
+    function applyAwardedRunScoreToUi(sync) {
+      if (!sync || sync.awardedScore == null || !Number.isFinite(Number(sync.awardedScore))) return;
+      const n = Math.max(0, Math.floor(Number(sync.awardedScore)));
+      lastAwardedRunScore = n;
+      runScore = n;
+      [
+        "game-over-score",
+        "run-score",
+        "prime-finish-session",
+        "prime-session-score",
+        "expand-score-text",
+        "ps-score-text",
+        "div-score-text",
+        "fm-score-text",
+        "dec-score-text",
+      ].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = String(n);
+      });
     }
 
     async function refreshSurvivalEligibility() {
@@ -14320,6 +14351,7 @@
     }
 
     function appendRun(survivalTimeSec, score, maxLevel, wrongCount, mode, attempts, runCleared, comboOnly, opts) {
+      lastAwardedRunScore = null;
       wrongCount = wrongCount != null ? wrongCount : 0;
       mode = normalizeAppendRunMode(mode);
       const runEntry = { survivalTimeSec, score, maxLevel, wrongCount, ts: Date.now(), mode };
@@ -15241,6 +15273,7 @@
       currentLevelIndex = 0;
       survivalTimeLeft = SURVIVAL_INITIAL_SEC;
       runScore = 0;
+      resetLastAwardedRunScore();
       consecutiveCorrect = 0;
       runWrongCount = 0;
       currentRunAttempts = [];
@@ -15274,6 +15307,7 @@
       if (survivalTimerId) clearInterval(survivalTimerId);
       currentLevelIndex = 0;
       runScore = 0;
+      resetLastAwardedRunScore();
       consecutiveCorrect = 0;
       runWrongCount = 0;
       levelRunWrongItems = [];
@@ -15379,6 +15413,7 @@
       setTrainingLevelSelectVisible(false);
       trainingCorrectCount = 0;
       runScore = 0;
+      resetLastAwardedRunScore();
       runWrongCount = 0;
       trainingRunWrongItems = [];
       currentRunAttempts = [];
@@ -15420,6 +15455,7 @@
       isPlaying = false;
       gameOver = false;
       runScore = 0;
+      resetLastAwardedRunScore();
       runWrongCount = 0;
       consecutiveCorrect = 0;
       levelRunWrongItems = [];
@@ -15476,6 +15512,7 @@
       trainingQuestionIndex = 0;
       trainingCorrectCount = 0;
       runScore = 0;
+      resetLastAwardedRunScore();
       runWrongCount = 0;
       trainingRunWrongItems = [];
       currentRunAttempts = [];
@@ -18587,6 +18624,7 @@
       // 进入模式时重置状态栏为新一局的初始值，避免显示上一局遗留数据
       if (gameMode === "training") {
         runScore = 0;
+        resetLastAwardedRunScore();
         trainingMainAnswered = 0;
         trainingExtensionAnswered = 0;
         trainingPhase = "main";
@@ -18603,6 +18641,7 @@
         currentLevelIndex = 0;
         maxLevelThisRun = 0;
         runScore = 0;
+        resetLastAwardedRunScore();
         consecutiveCorrect = 0;
         runWrongCount = 0;
         gameStartTime = 0;
@@ -18615,6 +18654,7 @@
       } else {
         currentLevelIndex = 0;
         runScore = 0;
+        resetLastAwardedRunScore();
         consecutiveCorrect = 0;
         survivalTimeLeft = SURVIVAL_INITIAL_SEC;
         updateSurvivalStatusUI();

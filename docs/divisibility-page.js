@@ -235,7 +235,13 @@
     if (dom().divProgressText) dom().divProgressText.textContent = formatDivProgress();
     const playing = deps.getIsPlaying && deps.getIsPlaying() && !(deps.getGameOver && deps.getGameOver());
     if (dom().divScoreText) {
-      dom().divScoreText.textContent = playing ? "--" : String(divScore);
+      const awarded =
+        !playing && deps && typeof deps.getLastAwardedRunScore === "function"
+          ? deps.getLastAwardedRunScore()
+          : null;
+      dom().divScoreText.textContent = playing
+        ? "--"
+        : String(awarded != null && Number.isFinite(Number(awarded)) ? awarded : divScore);
     }
     if (dom().divWrongText) dom().divWrongText.textContent = String(divWrongCount);
     if (dom().divLevelText) dom().divLevelText.textContent = levelLabel(divStatusStripLevelIndex());

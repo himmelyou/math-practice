@@ -297,7 +297,13 @@
     if (dom().fmProgressText) dom().fmProgressText.textContent = formatFmProgress();
     const playing = deps.getIsPlaying && deps.getIsPlaying() && !(deps.getGameOver && deps.getGameOver());
     if (dom().fmScoreText) {
-      dom().fmScoreText.textContent = playing ? "--" : String(fmScore);
+      const awarded =
+        !playing && deps && typeof deps.getLastAwardedRunScore === "function"
+          ? deps.getLastAwardedRunScore()
+          : null;
+      dom().fmScoreText.textContent = playing
+        ? "--"
+        : String(awarded != null && Number.isFinite(Number(awarded)) ? awarded : fmScore);
     }
     if (dom().fmWrongText) dom().fmWrongText.textContent = String(fmWrongCount);
     if (dom().fmLevelText) dom().fmLevelText.textContent = levelLabel(fmStatusStripLevelIndex());

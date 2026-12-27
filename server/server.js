@@ -21,6 +21,8 @@ const { buildStudentOverviewRows } = require("./student-overview");
 const { buildTrafficStats } = require("./traffic-stats");
 const dedupeUsernames = require("./dedupe-usernames");
 const { attachHeatBaselineBeforeWrite } = require("./heat-baseline-at-append");
+const { applyRunScoreAward } = require("./run-score-award");
+const practiceAdvice = require("./practice-advice");
 const { buildUserHeatmapsCached } = require("./user-heatmap");
 const { createHeatmapUserCache } = require("./heatmap-user-cache");
 const { buildUserAggCached } = require("./user-agg");
@@ -4851,11 +4853,12 @@ app.post("/api/user/:username/runs", requireStudentAuth, ensureOwnData, (req, re
     runEntry.score = 0;
   }
   if (!comboOnly) {
+    const existingRunsBeforeWrite = runsStore.getUserRuns(username);
     // 开局加权速权威：写入前用既有 runs 建热图（不含本局），覆盖 client 快照
     try {
       attachHeatBaselineBeforeWrite({
         runEntry,
-        existingRuns: runsStore.getUserRuns(username),
+        existingRuns: existingRunsBeforeWrite,
         cohortsByCategory: cohortsByCategoryForHeatmap(),
       });
     } catch (e) {
@@ -4864,6 +4867,24 @@ app.post("/api/user/:username/runs", requireStudentAuth, ensureOwnData, (req, re
         username,
         e && e.message ? e.message : e
       );
+    }
+    if (runEntry.abandoned !== true && !(runEntry.trainingMeta && runEntry.trainingMeta.abandoned === true)) {
+      try {
+        const storedPlan = practicePlanStore.get(username);
+        applyRunScoreAward({
+          runEntry,
+          existingRuns: existingRunsBeforeWrite,
+          plan: storedPlan && storedPlan.plan ? storedPlan.plan : null,
+          cohortsByCategory: cohortsByCategoryForHeatmap(),
+          Advice: practiceAdvice,
+        });
+      } catch (eAward) {
+        console.warn(
+          "[run-score-award]",
+          username,
+          eAward && eAward.message ? eAward.message : eAward
+        );
+      }
     }
     allRunsAfterWrite = runsStore.prependUserRun(username, runEntry);
   }
@@ -5095,6 +5116,14 @@ app.post("/api/user/:username/runs", requireStudentAuth, ensureOwnData, (req, re
     }
     syncAdminUsersIndexFromUser(u);
     const sync = buildRunSyncForStudent(u, runEntry.mode);
+    if (!comboOnly) {
+      sync.awardedScore = typeof runEntry.score === "number" ? runEntry.score : 0;
+      const tmAward =
+        runEntry.trainingMeta && typeof runEntry.trainingMeta === "object" ? runEntry.trainingMeta : null;
+      if (tmAward && tmAward.rawScore != null) sync.rawScore = tmAward.rawScore;
+      if (tmAward && tmAward.scoreFull != null) sync.scoreFull = tmAward.scoreFull === true;
+      if (tmAward && tmAward.scoreDoubled != null) sync.scoreDoubled = tmAward.scoreDoubled === true;
+    }
     if (newlyUnlocked.length) sync.newAchievements = newlyUnlocked;
     return res.json({ ok: true, sync });
   }

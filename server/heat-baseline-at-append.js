@@ -187,6 +187,7 @@ module.exports = {
   attachHeatBaselineBeforeWrite,
   resolveHeatTarget,
   resolvePickedLevel,
+  resolveRawPickedLevel,
   secFromMeanLn,
   ARITH_LEVEL_COUNT,
   DECIMAL_LEVEL_COUNT,
