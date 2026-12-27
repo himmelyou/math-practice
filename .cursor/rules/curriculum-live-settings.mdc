@@ -1,0 +1,26 @@
+---
+description: 讨论年级、课表、同步年级或 rem 时，必须先拉线上管理端 live 设置；禁止把 DEFAULT_CURRICULUM 或过期文档快照当成现行年级。
+alwaysApply: true
+---
+
+# 线上年级设置为权威
+
+用户在管理页「年级设置」里保存的课表才是现行同步年级。`docs/shared/curriculum-settings.js` 的 `DEFAULT_CURRICULUM` 只是缺省预填；`练习建议规则说明.md` 里的课表快照可能过期。
+
+讨论或改动以下任一主题前，先在仓库根目录运行：
+
+```
+node server/scripts/curriculum-snapshot.js
+```
+
+- 同步年级 / 年级设置 / 课表 / prior / 已学·同步·超前
+- rem、难度、地基、跨模式难度坐标
+- 把某关说成「几年级」
+
+规则：
+
+1. 以该脚本打印的 live 表为准。拉不到就停下来说明，不要用 DEFAULT、文档旧快照或记忆补数。
+2. 先 `--check` 若口令失败：不要猜测口令、不要把 PIN 写进对话或 git。请用户把 **report 门禁同一串** 发来，只写入根目录 `.env` 的 `JML_ADMIN_PIN`（该文件已 gitignore）。
+3. 用户刚在管理页改过年级时，重新跑脚本，不要沿用本对话更早的表。
+4. 不要提交 `.env`、`.env.*`（除 `.env.example`）。
+5. 不要为拉数在 Render 上新增管理接口；只用现有 `GET /api/admin/settings`。

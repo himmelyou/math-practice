@@ -1,7 +1,9 @@
 /**
- * 课程年级设置：每关「同步年级」+「进度外」。
+ * 课程年级设置：每关「同步年级」+「难度」+「进度外」。
  * prior：学员年级 < 同步 → 超前；= → 同步；> → 已学。
+ * 难度 0–9（空=0）；练习建议 rem = 同步年级 + 难度/10（越小越简单）。
  * outOfPath（进度外）：任意年级不进任务推送，仅自选。
+ * 关卡同步年级不含成人；成人只用于学员年级。
  * 默认预填与管理端「恢复默认」同源；线上权威以磁盘 settings 为准。
  * 练习建议 prior 勿再维护平行年级表（见《练习建议规则说明》课表快照）。
  */
@@ -12,12 +14,17 @@
   }
   if (root) root.JmlCurriculumSettings = api;
 })(typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : this, function () {
-  var SCHEMA_VERSION = 2;
+  var SCHEMA_VERSION = 3;
 
   var GRADE_OPTIONS = [{ value: 0, label: "学前" }];
   var _g;
   for (_g = 1; _g <= 12; _g += 1) GRADE_OPTIONS.push({ value: _g, label: String(_g) });
   GRADE_OPTIONS.push({ value: 13, label: "成人" });
+
+  /** 关卡同步年级：学前 + 1–12；不含成人 */
+  var CURRICULUM_GRADE_OPTIONS = GRADE_OPTIONS.filter(function (opt) {
+    return opt.value <= 12;
+  });
 
   function stripLevelPrefix(name) {
     return String(name || "")
@@ -34,6 +41,7 @@
       code: code,
       levelIndex: levelIndex,
       syncGrade: syncGrade,
+      difficulty: 0,
       outOfPath: !!outOfPath,
       descZhHant: descZhHant || "",
       descEn: descEn || "",
@@ -62,7 +70,7 @@
       row("L14", 13, 3, false, "两位乘一位的逆运算", "Inverse of two-digit times one-digit"),
       row("L15", 14, 3, false, "不带括号的四则运算", "Four operations without parentheses"),
       row("L16", 15, 3, false, "带括号的四则运算", "Four operations with parentheses"),
-      row("L17", 16, 2, false, "三位数减两位数", "Three-digit minus two-digit"),
+      row("L17", 16, 3, false, "三位数减两位数", "Three-digit minus two-digit"),
       row("L18", 17, 4, false, "最高四位数加减", "Up to four-digit addition and subtraction"),
       row("L19", 18, 4, false, "三位数 ×2/5/25/125", "Three-digit ×2/5/25/125 shortcuts"),
       row("L20", 19, 4, false, "巧算括号", "Clever brackets / distributive shortcuts"),
@@ -119,6 +127,7 @@
       code: r.code,
       levelIndex: r.levelIndex,
       syncGrade: r.syncGrade,
+      difficulty: clampDifficulty(r && r.difficulty),
       outOfPath: !!r.outOfPath,
       descZhHant: r.descZhHant || "",
       descEn: r.descEn || "",
@@ -141,12 +150,39 @@
     return n;
   }
 
+  /** 关卡同步年级：0–12；成人 13 按 12 处理 */
+  function clampSyncGrade(g) {
+    var n = clampGrade(g);
+    if (n == null) return null;
+    if (n > 12) return 12;
+    return n;
+  }
+
+  /** 难度 0–9；空/非法当 0 */
+  function clampDifficulty(d) {
+    if (d == null || d === "") return 0;
+    var n = Math.floor(Number(d));
+    if (!Number.isFinite(n) || n < 0) return 0;
+    if (n > 9) return 9;
+    return n;
+  }
+
+  /** rem = 同步年级 + 难度/10 */
+  function remOf(syncGrade, difficulty) {
+    var g = clampSyncGrade(syncGrade);
+    if (g == null) g = 0;
+    return g + clampDifficulty(difficulty) / 10;
+  }
+
   function mergeRow(def, src) {
     var out = cloneRow(def);
     if (!src || typeof src !== "object") return out;
     if (src.syncGrade != null && src.syncGrade !== "") {
-      var sg = clampGrade(src.syncGrade);
+      var sg = clampSyncGrade(src.syncGrade);
       if (sg != null) out.syncGrade = sg;
+    }
+    if (Object.prototype.hasOwnProperty.call(src, "difficulty")) {
+      out.difficulty = clampDifficulty(src.difficulty);
     }
     if (typeof src.outOfPath === "boolean") out.outOfPath = src.outOfPath;
     else if (typeof src.blocked === "boolean") out.outOfPath = src.blocked;
@@ -202,8 +238,11 @@
         }
         // 若已有 curriculum 块则 sync/outOfPath 已在上面合并；仅旧文件时用默认 sync
         if (!cur && leg.syncGrade != null) {
-          var sg = clampGrade(leg.syncGrade);
+          var sg = clampSyncGrade(leg.syncGrade);
           if (sg != null) merged.syncGrade = sg;
+        }
+        if (!cur && Object.prototype.hasOwnProperty.call(leg, "difficulty")) {
+          merged.difficulty = clampDifficulty(leg.difficulty);
         }
         if (!cur && typeof leg.outOfPath === "boolean") merged.outOfPath = leg.outOfPath;
         return merged;
@@ -219,6 +258,7 @@
           descZhHant: r.descZhHant,
           descEn: r.descEn,
           syncGrade: r.syncGrade,
+          difficulty: r.difficulty,
           outOfPath: r.outOfPath,
         };
       }),
@@ -245,7 +285,7 @@
     if (grade === null || grade === undefined || grade === "") return "unknown";
     var g = Number(grade);
     if (!Number.isInteger(g) || g < 0 || g > 13) return "unknown";
-    var sync = clampGrade(syncGrade);
+    var sync = clampSyncGrade(syncGrade);
     if (sync == null) return "unknown";
     if (g < sync) return "ahead";
     if (g === sync) return "current";
@@ -273,9 +313,16 @@
     return String(n);
   }
 
+  function curriculumRem(normalized, modeId, levelIndex) {
+    var row = findRow(normalized, modeId, levelIndex);
+    if (!row) return remOf(0, 0);
+    return remOf(row.syncGrade, row.difficulty);
+  }
+
   return {
     SCHEMA_VERSION: SCHEMA_VERSION,
     GRADE_OPTIONS: GRADE_OPTIONS,
+    CURRICULUM_GRADE_OPTIONS: CURRICULUM_GRADE_OPTIONS,
     MODE_META_UI: MODE_META_UI,
     DEFAULT_CURRICULUM: DEFAULT_CURRICULUM,
     defaultCurriculum: defaultCurriculum,
@@ -285,6 +332,10 @@
     modePrior: modePrior,
     arithPrior: arithPrior,
     gradeLabel: gradeLabel,
+    clampDifficulty: clampDifficulty,
+    clampSyncGrade: clampSyncGrade,
+    remOf: remOf,
+    curriculumRem: curriculumRem,
     stripLevelPrefix: stripLevelPrefix,
   };
 });

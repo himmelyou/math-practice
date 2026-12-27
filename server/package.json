@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "sync-heatmap": "node scripts/sync-stats-heatmap.js",
-    "coach-snapshot": "node scripts/coach-snapshot.js"
+    "coach-snapshot": "node scripts/coach-snapshot.js",
+    "curriculum-snapshot": "node scripts/curriculum-snapshot.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

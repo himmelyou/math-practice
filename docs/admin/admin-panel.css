@@ -554,7 +554,7 @@
 
 .jml-level-table {
   width: 100%;
-  min-width: 640px;
+  min-width: 720px;
   border-collapse: collapse;
   font-size: 0.86rem;
   table-layout: fixed;
@@ -606,7 +606,7 @@
   text-align: center;
 }
 
-/* 年级设置：关卡 | 繁中 | 英文 | 同步年级 | 进度外 */
+/* 年级设置：关卡 | 繁中 | 英文 | 同步年级 | 难度 | 进度外 */
 .jml-curriculum-root {
   display: flex;
   flex-direction: column;
@@ -664,7 +664,7 @@
 .jml-level-table td:nth-child(2),
 .jml-level-table th:nth-child(3),
 .jml-level-table td:nth-child(3) {
-  width: calc((100% - 72px - 100px - 88px) / 2);
+  width: calc((100% - 72px - 100px - 64px - 88px) / 2);
 }
 .jml-level-table th:nth-child(4),
 .jml-level-table td:nth-child(4) {
@@ -672,6 +672,10 @@
 }
 .jml-level-table th:nth-child(5),
 .jml-level-table td:nth-child(5) {
+  width: 64px;
+}
+.jml-level-table th:nth-child(6),
+.jml-level-table td:nth-child(6) {
   width: 88px;
   text-align: center;
 }
@@ -684,6 +688,17 @@
   border-radius: 8px;
   font-size: 0.88rem;
   background: #fff;
+}
+
+.jml-level-table input.jml-difficulty {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 4px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .jml-level-table input.jml-out-of-path {

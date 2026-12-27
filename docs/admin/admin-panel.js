@@ -5,7 +5,7 @@
 (function () {
   var Cur = window.JmlCurriculumSettings || null;
 
-  /** 管理端年级下拉：0=学前，1–12 为年级，13=成人 */
+  /** 学员年级下拉：0=学前，1–12 为年级，13=成人 */
   var GRADE_OPTIONS =
     (Cur && Cur.GRADE_OPTIONS) ||
     (function () {
@@ -14,6 +14,13 @@
       arr.push({ value: 13, label: '成人' });
       return arr;
     })();
+
+  /** 关卡同步年级：不含成人 */
+  var CURRICULUM_GRADE_OPTIONS =
+    (Cur && Cur.CURRICULUM_GRADE_OPTIONS) ||
+    GRADE_OPTIONS.filter(function (opt) {
+      return opt.value <= 12;
+    });
 
   var state = {
     users: [],
@@ -892,14 +899,39 @@
     var sel = document.createElement('select');
     sel.className = 'jml-sync-grade';
     sel.setAttribute('data-k', 'syncGrade');
-    GRADE_OPTIONS.forEach(function (opt) {
+    var want = Number(selected);
+    if (Number.isInteger(want) && want > 12) want = 12;
+    CURRICULUM_GRADE_OPTIONS.forEach(function (opt) {
       var o = document.createElement('option');
       o.value = String(opt.value);
       o.textContent = opt.label;
-      if (Number(selected) === opt.value) o.selected = true;
+      if (want === opt.value) o.selected = true;
       sel.appendChild(o);
     });
     return sel;
+  }
+
+  function difficultyInput(selected) {
+    var inp = document.createElement('input');
+    inp.type = 'text';
+    inp.inputMode = 'numeric';
+    inp.maxLength = 1;
+    inp.className = 'jml-difficulty';
+    inp.setAttribute('data-k', 'difficulty');
+    inp.setAttribute('aria-label', '难度 0–9，空着当 0');
+    inp.placeholder = '0';
+    var n =
+      Cur && typeof Cur.clampDifficulty === 'function'
+        ? Cur.clampDifficulty(selected)
+        : Math.max(0, Math.min(9, Math.floor(Number(selected) || 0)));
+    inp.value = n === 0 ? '' : String(n);
+    inp.addEventListener('input', function () {
+      var raw = String(inp.value || '').replace(/[^\d]/g, '');
+      if (raw.length > 1) raw = raw.slice(-1);
+      if (raw !== '' && Number(raw) > 9) raw = '9';
+      inp.value = raw;
+    });
+    return inp;
   }
 
   function renderCurriculum(curriculum) {
@@ -927,6 +959,7 @@
         '<th class="jml-col-desc">说明（繁體中文）</th>' +
         '<th class="jml-col-desc-en">Description (English)</th>' +
         '<th>同步年级</th>' +
+        '<th title="0–9；空着当 0。rem = 同步年级 + 难度/10">难度</th>' +
         '<th>进度外</th>' +
         '</tr></thead>';
       var tbody = document.createElement('tbody');
@@ -951,6 +984,7 @@
         en.setAttribute('data-k', 'descEn');
         td(en);
         td(gradeSelect(row.syncGrade));
+        td(difficultyInput(row.difficulty));
         var cbWrap = document.createElement('label');
         var cb = document.createElement('input');
         cb.type = 'checkbox';
@@ -988,6 +1022,7 @@
             code: def.code || '',
             levelIndex: levelIndex,
             syncGrade: def.syncGrade != null ? def.syncGrade : 0,
+            difficulty: 0,
             outOfPath: false,
             descZhHant: '',
             descEn: '',
@@ -995,7 +1030,19 @@
           Array.prototype.forEach.call(tr.querySelectorAll('[data-k]'), function (el) {
             var k = el.getAttribute('data-k');
             if (k === 'descZhHant' || k === 'descEn') out[k] = String(el.value || '').trim();
-            if (k === 'syncGrade') out.syncGrade = Math.floor(Number(el.value) || 0);
+            if (k === 'syncGrade') {
+              var sg = Math.floor(Number(el.value) || 0);
+              out.syncGrade = sg > 12 ? 12 : sg < 0 ? 0 : sg;
+            }
+            if (k === 'difficulty') {
+              var raw = String(el.value || '').trim();
+              out.difficulty =
+                raw === ''
+                  ? 0
+                  : Cur && typeof Cur.clampDifficulty === 'function'
+                    ? Cur.clampDifficulty(raw)
+                    : Math.max(0, Math.min(9, Math.floor(Number(raw) || 0)));
+            }
             if (k === 'outOfPath') out.outOfPath = !!el.checked;
           });
           list.push(out);

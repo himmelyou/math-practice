@@ -1,5 +1,9 @@
 /**
- * 练习建议 v0.65：绿补薄样本改看有效局数 runNEff（按局用 nEff，按题用 nEff÷每局题数）。
+ * 练习建议 v0.67：rem 改读管理端课表，rem=同步年级+难度/10（越小越简单）；
+ * 洞分/绿补用 (13−rem)，权重仍暂用 100/5/2 与 12/4/1。
+ * v0.66：绿补改成与黄橙同类的相加式 rem×12+(100−准%)×4+分位×1+薄项；
+ * timePct<40 仍关掉 rem。参数暂定，后续可微调。
+ * v0.65：绿补薄样本改看有效局数 runNEff（按局用 nEff，按题用 nEff÷每局题数）。
  * v0.64：自由格黄橙先模式覆盖（每模式至多 1）；开新/绿补仍按原模式序。
  * v0.63：补空洞只认已学·同步，不补超前空档。
  * v0.62：四则硬留不熟练/黄橙只数已学·同步（判定条件不变；超前不抬硬留）。
@@ -33,7 +37,7 @@
  * v0.35：四则未流畅先占座。v0.34：成功线冻结。
  */
 (function (root) {
-  var RULE_VERSION = "0.65-provisional";
+  var RULE_VERSION = "0.67-provisional";
   /** 旧质数合数局：掌握 50 题 ×5 分，与成就 isPrimeCompositeRunCompleted 同口径 */
   var PRIME_CLEAR_SCORE = 250;
   var Modes = null;
@@ -99,16 +103,22 @@
   var HEAT_PCT_PLUS1 = 84;
   /** Q12：绿档补格低于此分位关掉低级加权（已较快） */
   var FOUNDATION_FAST_PCT = 40;
-  /** Q12：相邻低级在慢区压过「高 10 分位」的倍率 */
+  /** Q12 旧倍率；v0.66 起绿补不再用 1.15^rem，常量仅兼容旧输出 */
   var FOUNDATION_RATIO = 1.15;
+  /** v0.66 绿补相加式：(13−rem)×12 + (100−准%)×4 + 分位×1 + 薄项 */
+  var FILLER_REM_WEIGHT = 12;
+  var FILLER_ACC_WEIGHT = 4;
+  var FILLER_SPEED_WEIGHT = 1;
   /** v0.65：绿补薄样本按有效局数；满 4 局视为够（旧 80 题÷20） */
   var FILLER_THIN_ENOUGH_RUNS = 4;
   /** v0.65：薄项 (4−runNEff)×8，上限 32，对齐旧 (80−n)×0.4 */
   var FILLER_THIN_WEIGHT = 8;
-  /** 黄橙洞分权重（v0.53）：rem×100 + (100−准%)×5 + 分位×2 */
+  /** 黄橙洞分权重（v0.53）：(13−rem)×100 + (100−准%)×5 + 分位×2 */
   var HOLE_REM_WEIGHT = 100;
   var HOLE_ACC_WEIGHT = 5;
   var HOLE_SPEED_WEIGHT = 2;
+  /** 关卡 rem 上限锚点：知识最高 12 年级，成人不进关卡设置 */
+  var REM_ANCHOR = 13;
   /** 兼容旧字段名 */
   var HOLE_LEVEL_WEIGHT = HOLE_REM_WEIGHT;
   var HOLE_UNFLUENT_BAND = 0;
@@ -360,98 +370,99 @@
     return row && row.timePct != null && Number.isFinite(Number(row.timePct)) ? Number(row.timePct) : 0;
   }
 
-  /**
-   * 加减 / 乘除两条进度线；顶台 L13–L16 rem=0（乘除难 / 两步难同属顶格）。
-   * L5 与 L6、L7 与 L8 同深；L17+ 挂加减线为负。
-   * 跨线不对齐：L5≠L10，L9≠L13。
-   */
-  var ADD_TRACK_GROUPS = [
-    [1],
-    [2],
-    [3],
-    [4],
-    [5, 6],
-    [7, 8],
-    [9],
-    [12],
-    [13, 14, 15, 16],
-    [17],
-    [18],
-    [19],
-    [20],
-  ];
-  var MUL_TRACK_GROUPS = [[10], [11], [13, 14, 15, 16]];
-  /** 顶台锚点：组内含此关即 tip（L13–L16 同组 rem=0） */
-  var REM_TIP_LEVEL = 16;
-
-  /**
-   * 其它模式 rem（不借四则号）。tip = 该线顶档关号。
-   * 平方：L1→分出 L2/L4，L2→L3（顶）；L2 与 L4 同深。L2+ 任务先验仍为超前。
-   * 因倍：Y0（质数）比 Y1 倒退一格；Y3 后分出 Y4/Y5 同深，Y6 为顶。
-   */
-  var MODE_REM_TRACKS = {
-    decimal: { tip: 6, groups: [[1], [2], [3], [4], [5], [6]] },
-    perfectSquare: { tip: 3, groups: [[1], [2, 4], [3]] },
-    divisibility: { tip: 4, groups: [[1], [2], [3], [4]] },
-    factorsMultiples: { tip: 6, groups: [[0], [1], [2], [3], [4, 5], [6]] },
-    expandBrackets: { tip: 5, groups: [[1], [2], [3], [4], [5]] },
-  };
-
-  function remFromTip(groups, L, tipLevel) {
-    var tipLv = tipLevel != null ? tipLevel : REM_TIP_LEVEL;
-    var tip = -1;
-    var i;
-    for (i = 0; i < groups.length; i += 1) {
-      if (groups[i].indexOf(tipLv) !== -1) {
-        tip = i;
-        break;
-      }
-    }
-    if (tip < 0) tip = groups.length - 1;
-    for (i = 0; i < groups.length; i += 1) {
-      if (groups[i].indexOf(L) !== -1) return tip - i;
+  function curriculumConfig() {
+    if (curriculumOverlay) return curriculumOverlay;
+    if (Curriculum && typeof Curriculum.normalize === "function") {
+      return Curriculum.normalize({});
     }
     return null;
   }
 
-  function foundationRemaining(levelIndexOrL) {
-    var n = Math.floor(Number(levelIndexOrL) || 0);
-    var L = n >= 1 && n <= ARITH_TOTAL_LEVEL_COUNT ? n : n + 1;
-    var add = remFromTip(ADD_TRACK_GROUPS, L, REM_TIP_LEVEL);
-    if (add != null) return add;
-    var mul = remFromTip(MUL_TRACK_GROUPS, L, REM_TIP_LEVEL);
-    if (mul != null) return mul;
+  function adviceModeId(row) {
+    if (!row) return "arithmetic";
+    if (row.isPrimeY0) return "factorsMultiples";
+    var modeId = row.modeId;
+    if (!modeId || modeId === "training") return "arithmetic";
+    return modeId;
+  }
+
+  function adviceLevelIndex(row) {
+    if (!row) return 0;
+    if (row.isPrimeY0) return -1;
+    if (row.levelIndex != null && Number.isFinite(Number(row.levelIndex))) {
+      return Math.floor(Number(row.levelIndex));
+    }
+    var L = row.L != null ? Math.floor(Number(row.L)) : 0;
+    return L > 0 ? L - 1 : 0;
+  }
+
+  /** 课表 rem：同步年级 + 难度/10。缺行当 0。 */
+  function curriculumRemOf(modeId, levelIndex) {
+    var cfg = curriculumConfig();
+    if (Curriculum && cfg && typeof Curriculum.curriculumRem === "function") {
+      return Curriculum.curriculumRem(cfg, modeId, levelIndex);
+    }
+    if (Curriculum && cfg && typeof Curriculum.findRow === "function") {
+      var row = Curriculum.findRow(cfg, modeId, levelIndex);
+      if (row && typeof Curriculum.remOf === "function") {
+        return Curriculum.remOf(row.syncGrade, row.difficulty);
+      }
+    }
     return 0;
   }
 
+  function curriculumRemForRow(row) {
+    return curriculumRemOf(adviceModeId(row), adviceLevelIndex(row));
+  }
+
+  /** 公式用的倒排 rem：13−课表 rem。越大越简单。 */
+  function invertedRem(rem) {
+    var x = Number(rem);
+    if (!Number.isFinite(x)) x = 0;
+    var inv = REM_ANCHOR - x;
+    return inv < 0 ? 0 : inv;
+  }
+
+  /**
+   * 兼容旧导出：四则按 L（1-based）或 0-based index 查课表。
+   * 返回值已是 (13−rem)，供洞分/绿补相乘。
+   */
+  function foundationRemaining(levelIndexOrL) {
+    var n = Math.floor(Number(levelIndexOrL) || 0);
+    var idx = n >= 1 && n <= ARITH_TOTAL_LEVEL_COUNT ? n - 1 : n;
+    if (idx < 0) idx = 0;
+    return invertedRem(curriculumRemOf("arithmetic", idx));
+  }
+
+  /**
+   * 兼容旧导出：其它模式按 0-based index；因倍也接受 Y 号（Y0=0 对应 levelIndex -1）。
+   */
   function modeFoundationRemaining(modeId, levelIndexOrL) {
-    var track = MODE_REM_TRACKS[modeId];
-    if (!track || !track.groups) return 0;
+    var cfg = curriculumConfig();
     var n = Number(levelIndexOrL);
-    if (!Number.isFinite(n)) return 0;
+    if (!Number.isFinite(n)) n = 0;
     n = Math.floor(n);
-    /** 含 Y0（L=0）；若直接命中关号则用关号，否则按 0-based index→L=n+1 */
-    var rem = remFromTip(track.groups, n, track.tip);
-    if (rem != null) return rem;
-    rem = remFromTip(track.groups, n + 1, track.tip);
-    return rem == null ? 0 : rem;
+    var idx = n;
+    if (Curriculum && cfg && typeof Curriculum.findRow === "function") {
+      if (!Curriculum.findRow(cfg, modeId, n)) {
+        if (modeId === "factorsMultiples" && n === 0) idx = -1;
+        else idx = n > 0 ? n - 1 : n;
+      }
+    }
+    return invertedRem(curriculumRemOf(modeId, idx));
   }
 
   function foundationRemainingForRow(row) {
     if (!row) return 0;
-    var L = row.L != null ? row.L : row.levelIndex != null ? Math.floor(Number(row.levelIndex)) + 1 : 0;
-    var modeId = row.modeId;
-    if (modeId && modeId !== "training" && MODE_REM_TRACKS[modeId]) {
-      return modeFoundationRemaining(modeId, L);
-    }
-    return foundationRemaining(L);
+    return invertedRem(curriculumRemForRow(row));
   }
 
-  /** 慢区：timePct × 1.15^rem；已快（<40）关掉低级优势，只比分位。 */
+  /** 绿补速度+rem：分位×1；已快（<40）关掉 rem，只比分位。 */
   function speedFoundationTerm(row) {
     var tp = timePctVal(row);
-    if (tp < FOUNDATION_FAST_PCT) return tp;
-    return tp * Math.pow(FOUNDATION_RATIO, foundationRemainingForRow(row));
+    var spd = tp * FILLER_SPEED_WEIGHT;
+    if (tp < FOUNDATION_FAST_PCT) return spd;
+    return spd + foundationRemainingForRow(row) * FILLER_REM_WEIGHT;
   }
 
   /** 准度 0–1；>1.5 视为百分数（避开 p≈1 的浮点误判）。 */
@@ -478,8 +489,8 @@
   }
 
   /**
-   * 黄橙洞分（v0.53）：rem×100 + (100−准%)×5 + 分位×2。
-   * rem：四则见 foundationRemaining；其它模式见 modeFoundationRemaining（单线、末档=0）。
+   * 黄橙洞分（v0.67）：(13−rem)×100 + (100−准%)×5 + 分位×2。
+   * rem = 课表同步年级 + 难度/10；foundationRemainingForRow 已返回 13−rem。
    */
   function holeScore(row) {
     if (!row || (row.stage !== "weak" && row.stage !== "shaky")) return 0;
@@ -491,12 +502,13 @@
     return rem * HOLE_REM_WEIGHT + (100 - pPct) * HOLE_ACC_WEIGHT + tp * HOLE_SPEED_WEIGHT;
   }
 
-  /** 已学流畅档：准度离 97% + 地基加权速度项 + 有效局数偏薄。越大越该补进未完成。 */
+  /** 已学流畅档：与黄橙同类相加 rem / 准度 / 分位，再加有效局数薄项。越大越该补进未完成。 */
   function fillerScore(row) {
     if (!row || !inSchoolPrior(row.prior)) return -1;
     if (row.stage === "no_data" || row.stage === "weak" || row.stage === "shaky") return -1;
-    var p = row.p != null && Number.isFinite(Number(row.p)) ? Number(row.p) : 1;
-    var accFrag = Math.max(0, HEAT_P_STABLE - p) * 1000;
+    var p = row.p != null && Number.isFinite(Number(row.p)) ? normalizeP01(row.p) : 1;
+    if (p == null) p = 1;
+    var accFrag = (100 - p * 100) * FILLER_ACC_WEIGHT;
     var spd = speedFoundationTerm(row);
     var runNEff = fillerRunNEff(row);
     var thin =
@@ -1894,7 +1906,7 @@
     if (needScan && !heatmapIsEmpty(ctx.rows) && !isRetryClearScan(ctx) && !elevateScan) {
       stream.push({ kind: "scan", scan: ctx.scan, tier: "scan" });
     }
-    /** 绿补：四则与其它模式同一池，按 fillerScore 跨模式比（v0.65 薄项改有效局数）。 */
+    /** 绿补：四则与其它模式同一池，按 fillerScore 跨模式比（v0.66 相加式；v0.65 薄项有效局数）。 */
     var greenPool = [];
     (ctx.rows || []).forEach(function (r) {
       if (fillerScore(r) > 0) greenPool.push({ kind: "training", row: r, tier: "fill" });
@@ -3331,7 +3343,13 @@
       "Q8/Q9 已废：不靠失败次数结案；未达可无限再试，换项靠次日整单重算",
       "Q10 一条队列：未完成最多 " +
         INCOMPLETE_SIZE +
-        " 条且不重复；黄橙优先，再按准度×地基加权速度×样本薄补已学流畅",
+        " 条且不重复；黄橙优先，再按 (13−rem)×" +
+        FILLER_REM_WEIGHT +
+        "+(100−准%)×" +
+        FILLER_ACC_WEIGHT +
+        "+分位×" +
+        FILLER_SPEED_WEIGHT +
+        "+薄项补已学流畅",
       "Q18 日配额：中国日历日「今日结案(成功+失败)+未完成」≤" +
         DAILY_TASK_QUOTA +
         "；结案当日留牌不补新。次日进每日任务或管理页刷新：先清积压再整单重开（一天一次）。无补空格",
@@ -3340,11 +3358,15 @@
         " 条才可再出现；冷却窗最多 " +
         COMPLETED_MAX +
         " 条（成功+失败），满则挤最早。规则升级不拆未完成；跑偏保留未完成（成功线冻结）不补空；日切/重新开单才重算未完成。都不清冷却。凑不满五格才破例，破例关排队尾",
-      "Q12 绿档速度补格：timePct<" +
+      "Q12 绿档补格（v0.67）：(13−rem)×" +
+        FILLER_REM_WEIGHT +
+        "+(100−准%)×" +
+        FILLER_ACC_WEIGHT +
+        "+分位×" +
+        FILLER_SPEED_WEIGHT +
+        "+薄项；timePct<" +
         FOUNDATION_FAST_PCT +
-        " 只比分位；否则 ×" +
-        FOUNDATION_RATIO +
-        "^本线 rem（L16=0；加减含 L17+）。v0.65 薄样本按有效局数：runNEff<" +
+        " 关掉 rem。v0.65 薄样本按有效局数：runNEff<" +
         FILLER_THIN_ENOUGH_RUNS +
         " 则 (" +
         FILLER_THIN_ENOUGH_RUNS +
@@ -3355,13 +3377,13 @@
         HEAT_PCT_PLUS1 +
         "；黄=准<95%或timePct≥" +
         FAST_TIME_PCT +
-        "。洞分=rem×" +
+        "。洞分=(13−rem)×" +
         HOLE_REM_WEIGHT +
         "+(100−准%)×" +
         HOLE_ACC_WEIGHT +
         "+分位×" +
         HOLE_SPEED_WEIGHT +
-        "（v0.54；准×5 分位×2；因倍 Y0=质数 rem+1；顶台 L13–L16 rem=0；L17+ 负）",
+        "（v0.67；rem=同步年级+难度/10；准×5 分位×2）",
       "Q14 已激活校内均流畅（准≥95%且未过慢，与模式梯子同）才开一档已学/同步空关；其后可排超前里已有数据的黄橙；空关不开；多模式同此。偏慢黄档不挡开新。v0.61：同梯子更高关有数据、更低关无数据 → 补空洞压在黄橙前（成功线同开新）。v0.62：四则硬留不熟练/黄橙只数已学·同步（超前不抬硬留；冲榜仍看 L1–L16）。其它模式只坐剩余格。质数合数=因倍 Y0（五年级起；不挡四年级推 Y1+）。Q17 错题≥30；L1–L16 全激活后才考虑其它模式；生存不进；拆括号进特殊序末位（同步年级 L1=4/L2=5/L3=6/L4=L5=7；≤3 暂不）。v0.55：特殊/小数仅当仍有校内黄橙或可开新才年级硬留；绿补跨模式比 fillerScore",
       "Q15 已通关（平台型与底板型相同）：热图预估全通≤纪录×" +
         SCAN_CLEAR_IMPROVE +
@@ -3610,6 +3632,9 @@
         Q11_completedMax: COMPLETED_MAX,
         Q12_foundationFastPct: FOUNDATION_FAST_PCT,
         Q12_foundationRatio: FOUNDATION_RATIO,
+        Q12_fillerRemWeight: FILLER_REM_WEIGHT,
+        Q12_fillerAccWeight: FILLER_ACC_WEIGHT,
+        Q12_fillerSpeedWeight: FILLER_SPEED_WEIGHT,
         Q12_fillerThinEnoughRuns: FILLER_THIN_ENOUGH_RUNS,
         Q12_fillerThinWeight: FILLER_THIN_WEIGHT,
         Q13_holeFoundationStep: HOLE_FOUNDATION_STEP,
@@ -3656,6 +3681,9 @@
     SCAN_CLEAR_IMPROVE: SCAN_CLEAR_IMPROVE,
     FOUNDATION_FAST_PCT: FOUNDATION_FAST_PCT,
     FOUNDATION_RATIO: FOUNDATION_RATIO,
+    FILLER_REM_WEIGHT: FILLER_REM_WEIGHT,
+    FILLER_ACC_WEIGHT: FILLER_ACC_WEIGHT,
+    FILLER_SPEED_WEIGHT: FILLER_SPEED_WEIGHT,
     FILLER_THIN_ENOUGH_RUNS: FILLER_THIN_ENOUGH_RUNS,
     FILLER_THIN_WEIGHT: FILLER_THIN_WEIGHT,
     HOLE_FOUNDATION_STEP: HOLE_FOUNDATION_STEP,
@@ -3671,6 +3699,8 @@
     foundationRemaining: foundationRemaining,
     modeFoundationRemaining: modeFoundationRemaining,
     foundationRemainingForRow: foundationRemainingForRow,
+    curriculumRemForRow: curriculumRemForRow,
+    invertedRem: invertedRem,
     fillerScore: fillerScore,
     fillerRunNEff: fillerRunNEff,
     attachSampleFields: attachSampleFields,

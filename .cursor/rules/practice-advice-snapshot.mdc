@@ -12,3 +12,4 @@ alwaysApply: true
 3. 先 `--check` 若口令失败：不要猜测口令、不要把 PIN 写进对话或 git。请用户把 **report 门禁同一串** 发来，只写入根目录 `.env` 的 `JML_ADMIN_PIN`（该文件已 gitignore）。
 4. 不要提交 `.env`、`.env.*`（除 `.env.example`）、`coach-snapshots/`。
 5. 不要为拉数在 Render 上新增管理接口；只用现有 `/api/admin/*` 只读 GET。
+6. 讨论同步年级、课表或 rem 时，另跑 `node server/scripts/curriculum-snapshot.js`，以 live 表为准；详见 `curriculum-live-settings.mdc`。
