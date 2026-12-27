@@ -103,7 +103,7 @@
   var CHOICE_RUN_MIN_ATTEMPTS = 10;
   var CHOICE_WINDOW_RUNS = 10;
   /** 速度入选：局正确率下限（准度进窗不过此筛） */
-  var CHOICE_SPEED_MIN_ACCURACY = 0.9;
+  var CHOICE_SPEED_MIN_ACCURACY = 0.75;
   var CHOICE_MS_PER_Q_CAP = 60 * 1000;
   /** 窗内无合格速度局时，比分/上色用的速度分位（越大越慢） */
   var MISSING_SPEED_TIME_PCT = 100;
@@ -375,7 +375,7 @@
       sumW2 += w * w;
       if (minAge === null || ageDays < minAge) minAge = ageDays;
       if (maxAge === null || ageDays > maxAge) maxAge = ageDays;
-      // 速度：仅局准≥90% 且题均耗时≤cap
+      // 速度：仅局准≥75% 且题均耗时≤cap
       if (isChoiceSpeedEligible(it.p, it.msPerQ, msCap)) {
         sumWLnDen += w;
         sumWLn += w * Math.log(it.msPerQ);
@@ -688,7 +688,7 @@
   }
 
   /**
-   * 二选一按局近窗：准度=窗内全部局；速度=窗内准≥90% 局的整局时长/题数。
+   * 二选一按局近窗：准度=窗内全部局；速度=窗内准≥75% 局的整局时长/题数。
    * @returns {Array<{ n, weightedP, meanLnCorrect, sumW, nEff, minAgeDays, maxAgeDays, sampleUnit }>}
    */
   function personalWeightedByChoiceRuns(filteredRuns, opts) {
@@ -892,7 +892,7 @@
     var personalWindowRuns = null;
 
     if (isDivisibility) {
-      // 整除：近 10 局；Z5 不进；速度准≥90%；缺失分位=100。active≥1 局
+      // 整除：近 10 局；Z5 不进；速度准≥75%；缺失分位=100。active≥1 局
       personalWindowRuns = CHOICE_WINDOW_RUNS;
       var divBy = personalWeightedByChoiceRuns(runs, {
         levelCount: levelCount,

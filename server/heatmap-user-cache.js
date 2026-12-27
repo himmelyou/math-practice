@@ -5,8 +5,8 @@
 const fs = require("fs");
 const path = require("path");
 
-/** v4：填空局准 <50% 整局排除；旧快照一律作废重算 */
-const SCHEMA_VERSION = 4;
+/** v5：二选一/按局速度门槛 90%→75%；旧快照一律作废重算 */
+const SCHEMA_VERSION = 5;
 
 function createHeatmapUserCache(opts) {
   const dataDir = opts.dataDir;

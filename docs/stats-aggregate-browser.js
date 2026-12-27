@@ -5,7 +5,7 @@
  * 速度口径（填空/四则）：仅答对计入；几何均；timeSpentMs > cap 剔除。
  * 填空局正确率 < 50% 的整局不进准度/速度（与热图 / 常模同口径）。
  * 二选一（整除 Z1–Z4 / 质数 Y0 / 因倍 Y1–Y2）：≥10 题局（含放弃）；准度按题；
- * 速度=准≥90% 局的 duration/n，按题数 n 加权；无合格速度则该日均速为空。
+ * 速度=准≥75% 局的 duration/n，按题数 n 加权；无合格速度则该日均速为空。
  */
 (function (global) {
   /** 与热图一致：L1–L20 */
@@ -20,7 +20,7 @@
   var DEFAULT_MAX_TIME_SPENT_MS = 60 * 1000;
 
   var CHOICE_RUN_MIN_ATTEMPTS = 10;
-  var CHOICE_SPEED_MIN_ACCURACY = 0.9;
+  var CHOICE_SPEED_MIN_ACCURACY = 0.75;
   var CHOICE_MS_PER_Q_CAP = 60 * 1000;
   var PRIME_RUN_MIN_ATTEMPTS = CHOICE_RUN_MIN_ATTEMPTS;
   var PRIME_MS_PER_Q_CAP = CHOICE_MS_PER_Q_CAP;
@@ -179,7 +179,7 @@
   }
 
   /**
-   * 二选一局：准度按题累加；速度仅准≥90% 时按题数 n 加权写入 ln(duration/n)。
+   * 二选一局：准度按题累加；速度仅准≥75% 时按题数 n 加权写入 ln(duration/n)。
    * @returns {boolean} 是否计入（≥minAtt 且有 attempts）
    */
   function absorbChoiceRunIntoAgg(r, bucketLevel, bucketDay, opts) {
@@ -228,7 +228,7 @@
   }
 
   /**
-   * 质数合数折线：≥10 题局（含放弃）；准度按题；速度准≥90% 且按 n 加权 duration/n。
+   * 质数合数折线：≥10 题局（含放弃）；准度按题；速度准≥75% 且按 n 加权 duration/n。
    */
   function aggregatePrimeCompositeFromRuns(runs, opts) {
     opts = opts || {};

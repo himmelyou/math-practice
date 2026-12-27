@@ -6544,11 +6544,22 @@ function cohortSpeedNormMeta() {
 }
 
 function cohortCacheResultIsCurrent(result) {
-  return !!(
-    result &&
-    result.ok === true &&
-    Number(result.speedNormVersion) === CohortSpeedNorm.SPEED_NORM_VERSION
-  );
+  if (
+    !(
+      result &&
+      result.ok === true &&
+      Number(result.speedNormVersion) === CohortSpeedNorm.SPEED_NORM_VERSION
+    )
+  ) {
+    return false;
+  }
+  if (
+    result.choiceSpeedMinAccuracy != null &&
+    Number(result.choiceSpeedMinAccuracy) !== CHOICE_SPEED_MIN_ACCURACY
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function invalidateAllCohortCaches() {
@@ -6958,7 +6969,7 @@ app.get("/api/admin/stats/perfect-square-cohort", (req, res) => {
 
 /** 整除全体常模（热图 Z1–Z4；Z5 按除数拆入） */
 const COHORT_DIVISIBILITY_LEVEL_COUNT = DIVISIBILITY_HEATMAP_LEVEL_COUNT;
-const CHOICE_SPEED_MIN_ACCURACY = 0.9;
+const CHOICE_SPEED_MIN_ACCURACY = 0.75;
 const CHOICE_RUN_MIN_ATTEMPTS = 10;
 
 /** 二选一局 → 热图档；Z5（≥4）不进 */
@@ -6998,7 +7009,7 @@ function runCorrectCountForChoiceCohort(run) {
 }
 
 /**
- * 二选一速度常模：每人每档 1 票 = 合格速度局（题数≥10 且准≥90%）的 ln(整局ms/题) 均值。
+ * 二选一速度常模：每人每档 1 票 = 合格速度局（题数≥10 且准≥75%）的 ln(整局ms/题) 均值。
  * @param {{ mode: string, levelCount: number, resolveRunLevel: Function, levelFilter?: (lv:number)=>boolean }} opts
  */
 function collectPersonChoiceRunMeanLnByLevel(opts) {
@@ -7079,7 +7090,7 @@ function computeDivisibilityCohortResult() {
     choiceSpeedMinAccuracy: CHOICE_SPEED_MIN_ACCURACY,
     timeSpentMsCap: COHORT_MAX_TIME_SPENT_MS,
     timeSpentMsCapNote:
-      "二选一按局：题均=整局秒数×1000/题数；仅题数≥10且局准≥90%进速度常模。每人每档 1 票。Z5 不进热图/常模。速度均值按四则 L1 锚与同步年级回推，ln-sd 固定 0.4。",
+      "二选一按局：题均=整局秒数×1000/题数；仅题数≥10且局准≥75%进速度常模。每人每档 1 票。Z5 不进热图/常模。速度均值按四则 L1 锚与同步年级回推，ln-sd 固定 0.4。",
     levels,
     ...cohortSpeedNormMeta(),
   };
@@ -7191,7 +7202,7 @@ function computeExpandBracketsCohortResult() {
     choiceSpeedMinAccuracy: CHOICE_SPEED_MIN_ACCURACY,
     timeSpentMsCap: COHORT_MAX_TIME_SPENT_MS,
     timeSpentMsCapNote:
-      "拆括号按局：题均=整局秒数×1000/题数；仅题数≥10且局准≥90%进速度常模。每人每档 1 票。L1–L5 全进。速度均值按四则 L1 锚与同步年级回推，ln-sd 固定 0.4。",
+      "拆括号按局：题均=整局秒数×1000/题数；仅题数≥10且局准≥75%进速度常模。每人每档 1 票。L1–L5 全进。速度均值按四则 L1 锚与同步年级回推，ln-sd 固定 0.4。",
     levels,
     ...cohortSpeedNormMeta(),
   };
@@ -7314,7 +7325,7 @@ function computePrimeCompositeCohortResult() {
     choiceSpeedMinAccuracy: CHOICE_SPEED_MIN_ACCURACY,
     timeSpentMsCap: PRIME_COHORT_MS_PER_Q_CAP,
     timeSpentMsCapNote:
-      "质数合数按局：题均=整局秒数×1000/题数；仅题数≥10且局准≥90%进速度常模。每人 1 票。速度均值按四则 L1 锚与同步年级回推，ln-sd 固定 0.4。",
+      "质数合数按局：题均=整局秒数×1000/题数；仅题数≥10且局准≥75%进速度常模。每人 1 票。速度均值按四则 L1 锚与同步年级回推，ln-sd 固定 0.4。",
     levels: [
       anchoredCohortLevelRow({
         levelIndex: 0,
