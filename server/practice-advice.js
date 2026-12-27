@@ -1,6 +1,8 @@
 /**
- * 练习建议 v0.67：rem 改读管理端课表，rem=同步年级+难度/10（越小越简单）；
- * 洞分/绿补用 (13−rem)，权重仍暂用 100/5/2 与 12/4/1。
+ * 练习建议 v0.68：绿补去掉 rem；准度×5、分位×1、薄项×5（上限 20）。
+ * 黄橙洞分仍用 (13−rem)×100+(100−准%)×5+分位×2。
+ * v0.67：rem 改读管理端课表，rem=同步年级+难度/10（越小越简单）；
+ * 洞分用 (13−rem)，权重 100/5/2。
  * v0.66：绿补改成与黄橙同类的相加式 rem×12+(100−准%)×4+分位×1+薄项；
  * timePct<40 仍关掉 rem。参数暂定，后续可微调。
  * v0.65：绿补薄样本改看有效局数 runNEff（按局用 nEff，按题用 nEff÷每局题数）。
@@ -37,7 +39,7 @@
  * v0.35：四则未流畅先占座。v0.34：成功线冻结。
  */
 (function (root) {
-  var RULE_VERSION = "0.67-provisional";
+  var RULE_VERSION = "0.68-provisional";
   /** 旧质数合数局：掌握 50 题 ×5 分，与成就 isPrimeCompositeRunCompleted 同口径 */
   var PRIME_CLEAR_SCORE = 250;
   var Modes = null;
@@ -101,18 +103,18 @@
   var FAST_TIME_PCT = 50;
   /** 热图橙：分位 ≥ mean+1σ；与 heatmap HEAT_PCT_PLUS1 相同 */
   var HEAT_PCT_PLUS1 = 84;
-  /** Q12：绿档补格低于此分位关掉低级加权（已较快） */
+  /** Q12 旧门槛；v0.68 绿补不再用 rem，常量仅兼容旧输出 */
   var FOUNDATION_FAST_PCT = 40;
   /** Q12 旧倍率；v0.66 起绿补不再用 1.15^rem，常量仅兼容旧输出 */
   var FOUNDATION_RATIO = 1.15;
-  /** v0.66 绿补相加式：(13−rem)×12 + (100−准%)×4 + 分位×1 + 薄项 */
-  var FILLER_REM_WEIGHT = 12;
-  var FILLER_ACC_WEIGHT = 4;
+  /** v0.68 绿补：(100−准%)×5 + 分位×1 + 薄项；rem 权重 0 */
+  var FILLER_REM_WEIGHT = 0;
+  var FILLER_ACC_WEIGHT = 5;
   var FILLER_SPEED_WEIGHT = 1;
   /** v0.65：绿补薄样本按有效局数；满 4 局视为够（旧 80 题÷20） */
   var FILLER_THIN_ENOUGH_RUNS = 4;
-  /** v0.65：薄项 (4−runNEff)×8，上限 32，对齐旧 (80−n)×0.4 */
-  var FILLER_THIN_WEIGHT = 8;
+  /** v0.68：薄项 (4−runNEff)×5，上限 20 */
+  var FILLER_THIN_WEIGHT = 5;
   /** 黄橙洞分权重（v0.53）：(13−rem)×100 + (100−准%)×5 + 分位×2 */
   var HOLE_REM_WEIGHT = 100;
   var HOLE_ACC_WEIGHT = 5;
@@ -425,7 +427,7 @@
 
   /**
    * 兼容旧导出：四则按 L（1-based）或 0-based index 查课表。
-   * 返回值已是 (13−rem)，供洞分/绿补相乘。
+   * 返回值已是 (13−rem)，供黄橙洞分相乘。绿补 v0.68 起不用 rem。
    */
   function foundationRemaining(levelIndexOrL) {
     var n = Math.floor(Number(levelIndexOrL) || 0);
@@ -457,12 +459,9 @@
     return invertedRem(curriculumRemForRow(row));
   }
 
-  /** 绿补速度+rem：分位×1；已快（<40）关掉 rem，只比分位。 */
+  /** 绿补速度项：分位×1。v0.68 起不再加 rem。 */
   function speedFoundationTerm(row) {
-    var tp = timePctVal(row);
-    var spd = tp * FILLER_SPEED_WEIGHT;
-    if (tp < FOUNDATION_FAST_PCT) return spd;
-    return spd + foundationRemainingForRow(row) * FILLER_REM_WEIGHT;
+    return timePctVal(row) * FILLER_SPEED_WEIGHT;
   }
 
   /** 准度 0–1；>1.5 视为百分数（避开 p≈1 的浮点误判）。 */
@@ -502,7 +501,7 @@
     return rem * HOLE_REM_WEIGHT + (100 - pPct) * HOLE_ACC_WEIGHT + tp * HOLE_SPEED_WEIGHT;
   }
 
-  /** 已学流畅档：与黄橙同类相加 rem / 准度 / 分位，再加有效局数薄项。越大越该补进未完成。 */
+  /** 已学流畅档：准度 / 分位，再加有效局数薄项。越大越该补进未完成。v0.68 起不含 rem。 */
   function fillerScore(row) {
     if (!row || !inSchoolPrior(row.prior)) return -1;
     if (row.stage === "no_data" || row.stage === "weak" || row.stage === "shaky") return -1;
@@ -1906,7 +1905,7 @@
     if (needScan && !heatmapIsEmpty(ctx.rows) && !isRetryClearScan(ctx) && !elevateScan) {
       stream.push({ kind: "scan", scan: ctx.scan, tier: "scan" });
     }
-    /** 绿补：四则与其它模式同一池，按 fillerScore 跨模式比（v0.66 相加式；v0.65 薄项有效局数）。 */
+    /** 绿补：四则与其它模式同一池，按 fillerScore 跨模式比（v0.68 无 rem；v0.65 薄项有效局数）。 */
     var greenPool = [];
     (ctx.rows || []).forEach(function (r) {
       if (fillerScore(r) > 0) greenPool.push({ kind: "training", row: r, tier: "fill" });
@@ -3343,9 +3342,7 @@
       "Q8/Q9 已废：不靠失败次数结案；未达可无限再试，换项靠次日整单重算",
       "Q10 一条队列：未完成最多 " +
         INCOMPLETE_SIZE +
-        " 条且不重复；黄橙优先，再按 (13−rem)×" +
-        FILLER_REM_WEIGHT +
-        "+(100−准%)×" +
+        " 条且不重复；黄橙优先，再按 (100−准%)×" +
         FILLER_ACC_WEIGHT +
         "+分位×" +
         FILLER_SPEED_WEIGHT +
@@ -3358,15 +3355,11 @@
         " 条才可再出现；冷却窗最多 " +
         COMPLETED_MAX +
         " 条（成功+失败），满则挤最早。规则升级不拆未完成；跑偏保留未完成（成功线冻结）不补空；日切/重新开单才重算未完成。都不清冷却。凑不满五格才破例，破例关排队尾",
-      "Q12 绿档补格（v0.67）：(13−rem)×" +
-        FILLER_REM_WEIGHT +
-        "+(100−准%)×" +
+      "Q12 绿档补格（v0.68）：(100−准%)×" +
         FILLER_ACC_WEIGHT +
         "+分位×" +
         FILLER_SPEED_WEIGHT +
-        "+薄项；timePct<" +
-        FOUNDATION_FAST_PCT +
-        " 关掉 rem。v0.65 薄样本按有效局数：runNEff<" +
+        "+薄项；不含 rem。v0.65 薄样本按有效局数：runNEff<" +
         FILLER_THIN_ENOUGH_RUNS +
         " 则 (" +
         FILLER_THIN_ENOUGH_RUNS +
