@@ -317,17 +317,18 @@ function trainingProgressSortKey(trainingP) {
   return null;
 }
 
-/** 概览「训练」列：四则热图已流畅掌握关数，如 7/16；顺带算闯关预计 */
+/** 概览「训练」列：四则热图绿格关数，分母 max(16, 已激活关数)；顺带算闯关预计 */
 function formatTrainingProgress(runs, cohort, capMs, HM, todayKey) {
-  const levelCount = 16;
+  const baseDenom = 16;
   if (!HM || typeof HM.buildHeatmapCells !== "function") {
     return {
       text: null,
       mode: "",
       reason: "",
       fluentCount: null,
+      fluentDenom: baseDenom,
       clearEstimateSec: null,
-      levelCount,
+      levelCount: baseDenom,
     };
   }
   const arith = HM.filterArithmeticRuns ? HM.filterArithmeticRuns(runs || []) : runs || [];
@@ -337,8 +338,9 @@ function formatTrainingProgress(runs, cohort, capMs, HM, todayKey) {
       mode: "",
       reason: "",
       fluentCount: null,
+      fluentDenom: baseDenom,
       clearEstimateSec: null,
-      levelCount,
+      levelCount: baseDenom,
     };
   }
 
@@ -347,20 +349,12 @@ function formatTrainingProgress(runs, cohort, capMs, HM, todayKey) {
     cohort,
     maxTimeSpentMs: capMs,
   });
-  const cells = (heat && heat.cells) || [];
-  let fluentCount = 0;
-  cells.forEach((c) => {
-    if (!c || !c.active) return;
-    if (HM && typeof HM.heatCellBand === "function") {
-      if (HM.heatCellBand(c) === "green") fluentCount += 1;
-      return;
-    }
-    const pRound =
-      c.p != null && Number.isFinite(Number(c.p)) ? Math.round(Number(c.p) * 1000) / 1000 : null;
-    const pct =
-      c.timePct != null && Number.isFinite(Number(c.timePct)) ? Number(c.timePct) : 69;
-    if (pRound != null && pRound >= 0.975 && pct < 50 && c.tooSlow !== true) fluentCount += 1;
-  });
+  const stats =
+    typeof overviewUserIndex.heatFluentStats === "function"
+      ? overviewUserIndex.heatFluentStats(heat)
+      : { fluentCount: 0, fluentDenom: baseDenom };
+  const fluentCount = stats.fluentCount;
+  const levelCount = stats.fluentDenom;
 
   const reason = "熟练 " + fluentCount + "/" + levelCount;
   const clearEstimateSec = overviewUserIndex.estimateClearSecFromHeat(heat);
@@ -370,6 +364,7 @@ function formatTrainingProgress(runs, cohort, capMs, HM, todayKey) {
     mode: "",
     reason,
     fluentCount,
+    fluentDenom: levelCount,
     clearEstimateSec,
     levelCount,
   };
@@ -560,12 +555,17 @@ function buildStudentOverviewRows(options) {
           mode: "",
           reason: "流畅掌握 0/16",
           fluentCount: 0,
+          fluentDenom: 16,
           clearEstimateSec: null,
           levelCount: 16,
         };
         liveClearEstimateSec = null;
       }
-      if (overviewUserIndex.setTrainingFluentCount(u, liveCount, cohortBuiltAt)) {
+      const liveDenom =
+        trainingP && trainingP.fluentDenom != null && Number.isFinite(Number(trainingP.fluentDenom))
+          ? Number(trainingP.fluentDenom)
+          : 16;
+      if (overviewUserIndex.setTrainingFluentCount(u, liveCount, cohortBuiltAt, liveDenom)) {
         usersIndexDirty = true;
       }
       if (overviewUserIndex.setLevelClearEstimateSec(u, liveClearEstimateSec)) {
@@ -581,16 +581,21 @@ function buildStudentOverviewRows(options) {
       typeof u.trainingFluentCount === "number" &&
       Number.isFinite(u.trainingFluentCount)
     ) {
-      const fc = Math.max(0, Math.min(16, Math.floor(u.trainingFluentCount)));
+      const denom =
+        u.trainingFluentDenom != null && Number.isFinite(Number(u.trainingFluentDenom))
+          ? Math.max(16, Math.floor(Number(u.trainingFluentDenom)))
+          : 16;
+      const fc = Math.max(0, Math.min(denom, Math.floor(u.trainingFluentCount)));
       trainingP = {
-        text: fc + "/16",
+        text: fc + "/" + denom,
         mode: "",
-        reason: "流畅掌握 " + fc + "/16（账号索引）",
+        reason: "流畅掌握 " + fc + "/" + denom + "（账号索引）",
         fluentCount: fc,
-        levelCount: 16,
+        fluentDenom: denom,
+        levelCount: denom,
       };
     } else {
-      trainingP = { text: null, mode: "", reason: "", fluentCount: null, levelCount: 16 };
+      trainingP = { text: null, mode: "", reason: "", fluentCount: null, fluentDenom: 16, levelCount: 16 };
     }
 
     let clearEstSec = null;

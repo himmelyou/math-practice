@@ -4,7 +4,8 @@
  * - overviewPracticeSecByDay: 日→练习秒数（剪枝近 60 天；口径同月报 habit；单局封顶）
  * - practiceSecLast30: 近 30 日练习秒数合计（可由 ByDay 重算）
  * - practiceSecRunCapSec: 写入时所用单局封顶秒数（与常量不一致则概览会重算）
- * - trainingFluentCount: 四则热图流畅关数 0–16
+ * - trainingFluentCount: 四则热图绿格关数
+ * - trainingFluentDenom: 训练流畅分母 max(16, 已激活关数)
  * - trainingFluentCohortBuiltAt: 算出流畅数时所用四则常模 builtAt（常模更新后概览可据此重算）
  * - levelClearEstimateSec: 热图预估全通秒数（L1–L16 avgSec×10×1.1；缺格为无字段）
  * - survivalBestLevel: 生存模式最高 maxLevel（0-based）
@@ -24,6 +25,7 @@ const SPECIAL_BEST_PLAYED_FIELDS = {
 
 const ACTIVE_KEYS_KEEP_DAYS = 60;
 const TRAINING_LEVEL_COUNT = 16;
+const TRAINING_FLUENT_RULE = 71;
 /** 与 practice-advice estimateClearSec 一致 */
 const SCAN_CLEAR_ITEMS = 10;
 const SCAN_CLEAR_OVERHEAD = 1.1;
@@ -384,23 +386,37 @@ function recomputeSurvivalBestFromRuns(u, runs) {
   return false;
 }
 
-function countFluentFromHeat(heat) {
+function isHeatCellGreen(c, HM) {
+  if (!c || !c.active) return false;
+  if (HM && typeof HM.heatCellBand === "function") {
+    return HM.heatCellBand(c) === "green";
+  }
+  const pRound =
+    c.p != null && Number.isFinite(Number(c.p)) ? Math.round(Number(c.p) * 1000) / 1000 : null;
+  const pct =
+    c.timePct != null && Number.isFinite(Number(c.timePct)) ? Number(c.timePct) : 69;
+  return pRound != null && pRound >= 0.975 && pct < 50 && c.tooSlow !== true;
+}
+
+function heatFluentStats(heat) {
   const cells = (heat && heat.cells) || [];
   const HM = getJmlStatsHeatmap();
   let fluentCount = 0;
+  let litCount = 0;
   cells.forEach((c) => {
     if (!c || !c.active) return;
-    if (HM && typeof HM.heatCellBand === "function") {
-      if (HM.heatCellBand(c) === "green") fluentCount += 1;
-      return;
-    }
-    const pRound =
-      c.p != null && Number.isFinite(Number(c.p)) ? Math.round(Number(c.p) * 1000) / 1000 : null;
-    const pct =
-      c.timePct != null && Number.isFinite(Number(c.timePct)) ? Number(c.timePct) : 69;
-    if (pRound != null && pRound >= 0.975 && pct < 50 && c.tooSlow !== true) fluentCount += 1;
+    litCount += 1;
+    if (isHeatCellGreen(c, HM)) fluentCount += 1;
   });
-  return fluentCount;
+  return {
+    fluentCount,
+    litCount,
+    fluentDenom: Math.max(TRAINING_LEVEL_COUNT, litCount),
+  };
+}
+
+function countFluentFromHeat(heat) {
+  return heatFluentStats(heat).fluentCount;
 }
 
 /** 与 practice-advice.avgSecFromCell 对齐 */
@@ -450,7 +466,7 @@ function estimateClearSecFromHeat(heat) {
 }
 
 /**
- * @returns {{ fluentCount: number|null, clearEstimateSec: number|null, ok: boolean }}
+ * @returns {{ fluentCount: number|null, fluentDenom: number|null, clearEstimateSec: number|null, ok: boolean }}
  */
 function computeTrainingFluentCount(runs, opts) {
   opts = opts || {};
@@ -459,14 +475,16 @@ function computeTrainingFluentCount(runs, opts) {
     try {
       HM = getJmlStatsHeatmap();
     } catch (e) {
-      return { fluentCount: null, clearEstimateSec: null, ok: false };
+      return { fluentCount: null, fluentDenom: null, clearEstimateSec: null, ok: false };
     }
   }
   if (!HM || typeof HM.buildHeatmapCells !== "function") {
-    return { fluentCount: null, clearEstimateSec: null, ok: false };
+    return { fluentCount: null, fluentDenom: null, clearEstimateSec: null, ok: false };
   }
   const arith = HM.filterArithmeticRuns ? HM.filterArithmeticRuns(runs || []) : runs || [];
-  if (!arith.length) return { fluentCount: 0, clearEstimateSec: null, ok: true };
+  if (!arith.length) {
+    return { fluentCount: 0, fluentDenom: TRAINING_LEVEL_COUNT, clearEstimateSec: null, ok: true };
+  }
   const cohort = opts.cohort && opts.cohort.ok !== false ? opts.cohort : null;
   const capMs = Number(opts.capMs) > 0 ? Number(opts.capMs) : 60 * 1000;
   const heat = HM.buildHeatmapCells({
@@ -475,8 +493,10 @@ function computeTrainingFluentCount(runs, opts) {
     maxTimeSpentMs: capMs,
     nowTs: opts.nowMs != null ? Number(opts.nowMs) : Date.now(),
   });
+  const stats = heatFluentStats(heat);
   return {
-    fluentCount: countFluentFromHeat(heat),
+    fluentCount: stats.fluentCount,
+    fluentDenom: stats.fluentDenom,
     clearEstimateSec: estimateClearSecFromHeat(heat),
     ok: true,
   };
@@ -490,7 +510,8 @@ function isTrainingFluentCohortStale(u, cohortBuiltAt) {
   }
   const stamped = Number(u.trainingFluentCohortBuiltAt);
   if (!Number.isFinite(stamped)) return true;
-  if (Number(u.trainingFluentRule) !== 70) return true;
+  if (Number(u.trainingFluentRule) !== TRAINING_FLUENT_RULE) return true;
+  if (u.trainingFluentDenom == null || !Number.isFinite(Number(u.trainingFluentDenom))) return true;
   return stamped !== Number(cohortBuiltAt);
 }
 
@@ -499,12 +520,16 @@ function isTrainingFluentCohortStale(u, cohortBuiltAt) {
  * @param {number|null} fluentCount
  * @param {number} [cohortBuiltAt] 四则常模缓存 builtAt
  */
-function setTrainingFluentCount(u, fluentCount, cohortBuiltAt) {
+function setTrainingFluentCount(u, fluentCount, cohortBuiltAt, fluentDenom) {
   if (!u) return false;
   if (fluentCount == null || !Number.isFinite(Number(fluentCount))) {
     let cleared = false;
     if (u.trainingFluentCount != null) {
       delete u.trainingFluentCount;
+      cleared = true;
+    }
+    if (u.trainingFluentDenom != null) {
+      delete u.trainingFluentDenom;
       cleared = true;
     }
     if (u.trainingFluentCohortBuiltAt != null) {
@@ -513,10 +538,19 @@ function setTrainingFluentCount(u, fluentCount, cohortBuiltAt) {
     }
     return cleared;
   }
-  const n = Math.max(0, Math.min(TRAINING_LEVEL_COUNT, Math.floor(Number(fluentCount))));
+  const denomRaw =
+    fluentDenom != null && Number.isFinite(Number(fluentDenom))
+      ? Math.floor(Number(fluentDenom))
+      : TRAINING_LEVEL_COUNT;
+  const denom = Math.max(TRAINING_LEVEL_COUNT, denomRaw);
+  const n = Math.max(0, Math.min(denom, Math.floor(Number(fluentCount))));
   let changed = false;
   if (u.trainingFluentCount !== n) {
     u.trainingFluentCount = n;
+    changed = true;
+  }
+  if (u.trainingFluentDenom !== denom) {
+    u.trainingFluentDenom = denom;
     changed = true;
   }
   if (cohortBuiltAt != null && Number.isFinite(Number(cohortBuiltAt))) {
@@ -526,8 +560,8 @@ function setTrainingFluentCount(u, fluentCount, cohortBuiltAt) {
       changed = true;
     }
   }
-  if (u.trainingFluentRule !== 70) {
-    u.trainingFluentRule = 70;
+  if (u.trainingFluentRule !== TRAINING_FLUENT_RULE) {
+    u.trainingFluentRule = TRAINING_FLUENT_RULE;
     changed = true;
   }
   return changed;
@@ -620,7 +654,7 @@ function bumpOverviewIndexesAfterRun(u, runEntry, allRuns, opts) {
     if (arith) {
       const got = computeTrainingFluentCount(allRuns || [], opts);
       if (got.ok) {
-        if (setTrainingFluentCount(u, got.fluentCount, opts.cohortBuiltAt)) changed = true;
+        if (setTrainingFluentCount(u, got.fluentCount, opts.cohortBuiltAt, got.fluentDenom)) changed = true;
         if (setLevelClearEstimateSec(u, got.clearEstimateSec)) changed = true;
       }
     }
@@ -638,10 +672,10 @@ function recomputeOverviewIndexesFromRuns(u, runs, opts) {
   recomputeSpecialBestPlayedFromRuns(u, runs);
   const got = computeTrainingFluentCount(runs || [], opts);
   if (got.ok) {
-    setTrainingFluentCount(u, got.fluentCount, opts.cohortBuiltAt);
+    setTrainingFluentCount(u, got.fluentCount, opts.cohortBuiltAt, got.fluentDenom);
     setLevelClearEstimateSec(u, got.clearEstimateSec);
   } else if (!Array.isArray(runs) || !runs.length) {
-    setTrainingFluentCount(u, 0, opts.cohortBuiltAt);
+    setTrainingFluentCount(u, 0, opts.cohortBuiltAt, TRAINING_LEVEL_COUNT);
     setLevelClearEstimateSec(u, null);
   }
   return true;
@@ -679,5 +713,7 @@ module.exports = {
   bumpOverviewIndexesAfterRun,
   recomputeOverviewIndexesFromRuns,
   TRAINING_LEVEL_COUNT,
+  TRAINING_FLUENT_RULE,
+  heatFluentStats,
   ACTIVE_KEYS_KEEP_DAYS,
 };
