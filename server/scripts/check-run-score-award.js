@@ -212,7 +212,7 @@ r = {
 out = applyRunScoreAward({ runEntry: r, existingRuns: [], Advice });
 assert(out.full && out.awarded === 110, "Z5 完成且 ≥95%、尚无纪录全额，不要求 0 错");
 
-r = trainingRun(1);
+r = trainingRun(0);
 r.trainingMeta.dailyTask = true;
 r.trainingMeta.dailyTaskId = "t1";
 out = applyRunScoreAward({
@@ -227,12 +227,13 @@ out = applyRunScoreAward({
         levelIndex: 0,
         status: "active",
         successKind: "accuracy",
+        targetP: 0.975,
       },
     ],
   },
   Advice,
 });
-assert(out.doubled && out.awarded === 96, "任务成功把一半 48 翻倍为 96");
+assert(out.doubled && out.awarded === 100, "任务成功把一半 50 翻倍为 100");
 
 r = trainingRun(0);
 r.abandoned = true;

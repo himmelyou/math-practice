@@ -105,8 +105,8 @@
   /** 速度入选：局正确率下限（准度进窗不过此筛） */
   var CHOICE_SPEED_MIN_ACCURACY = 0.75;
   var CHOICE_MS_PER_Q_CAP = 60 * 1000;
-  /** 窗内无合格速度局时，比分/上色用的速度分位（越大越慢） */
-  var MISSING_SPEED_TIME_PCT = 100;
+  /** 窗内无合格速度局时，比分/上色用的速度分位（越大越慢）。均值 +0.5σ ≈ 69，不算过慢，也不当绿。 */
+  var MISSING_SPEED_TIME_PCT = 69;
 
   function normalizeMode(mode) {
     return String(mode || 'survival')
@@ -263,7 +263,7 @@
         tooSlow: isTooSlowMeanLn(meanLn, lnQ),
       };
     }
-    return { timePct: MISSING_SPEED_TIME_PCT, tooSlow: true };
+    return { timePct: missingSpeedTimePct(lnQ), tooSlow: false };
   }
 
   /** 质数合数合格局：mode 匹配且 attempt≥10（含放弃；&lt;10 不计，避免一错即退） */
@@ -388,8 +388,8 @@
     var speedGate = applyChoiceSpeedPercentile(active, meanLn, lnQ);
     var timePct = speedGate.timePct;
     var tooSlow = speedGate.tooSlow;
-    /** 准度先四舍五入到一位小数%再判 95%（与 pText 同口径） */
-    var pRound = p != null && Number.isFinite(p) ? Math.round(p * 1000) / 1000 : null;
+    /** 准度先四舍五入到一位小数%再判掌握线 95%（与 pText 同口径） */
+    var pRound = roundAccP01(p);
     var accurate = !!(active && pRound != null && pRound >= TRAINING_BRUSH_PASS_ACCURACY);
     var fluent = accurate && tooSlow !== true;
     var avgSecText = '-';
@@ -544,6 +544,24 @@
   }
 
   /** 分位点摘要 → 百分位 0–100（优先 mean/sd 正态；否则 q10…q90 插值）。越大越慢。 */
+  /** 缺速度时的分位：有常模则取 mean+0.5σ，否则用固定约 69。 */
+  function missingSpeedTimePct(lnQ) {
+    if (lnQ && Number.isFinite(Number(lnQ.mean)) && Number.isFinite(Number(lnQ.sd)) && Number(lnQ.sd) > 0) {
+      var pct = percentileFromMeanSd(
+        Number(lnQ.mean) + 0.5 * Number(lnQ.sd),
+        Number(lnQ.mean),
+        Number(lnQ.sd)
+      );
+      if (pct != null && Number.isFinite(pct)) return pct;
+    }
+    return MISSING_SPEED_TIME_PCT;
+  }
+
+  function roundAccP01(p) {
+    if (p == null || !Number.isFinite(Number(p))) return null;
+    return Math.round(Number(p) * 1000) / 1000;
+  }
+
   function percentileFromQuantileSummary(value, q) {
     if (value == null || !q) return null;
     var fromMeanSd = percentileFromMeanSd(Number(value), Number(q.mean), Number(q.sd));
@@ -803,12 +821,18 @@
       var gate = applyChoiceSpeedPercentile(active, meanLn, lnQ);
       timePct = gate.timePct;
       tooSlow = gate.tooSlow;
+    } else if (active && meanLn != null && lnQ) {
+      timePct = percentileFromQuantileSummary(meanLn, lnQ);
+      tooSlow = isTooSlowMeanLn(meanLn, lnQ);
+    } else if (active) {
+      timePct = missingSpeedTimePct(lnQ);
+      tooSlow = false;
     } else {
-      timePct = active && meanLn != null && lnQ ? percentileFromQuantileSummary(meanLn, lnQ) : null;
-      tooSlow = active && meanLn != null ? isTooSlowMeanLn(meanLn, lnQ) : null;
+      timePct = null;
+      tooSlow = null;
     }
-    /** 准度先四舍五入到一位小数%再判 95%（与 pText 同口径） */
-    var pRound = p != null && Number.isFinite(p) ? Math.round(p * 1000) / 1000 : null;
+    /** 准度先四舍五入到一位小数%再判掌握线 95%（与 pText 同口径） */
+    var pRound = roundAccP01(p);
     var accurate = !!(active && pRound != null && pRound >= TRAINING_BRUSH_PASS_ACCURACY);
     var fluent = accurate && tooSlow !== true;
     var avgSecText = '-';
@@ -1050,13 +1074,8 @@
   }
 
   function isCellAccurate(cell) {
-    return !!(
-      cell &&
-      cell.active &&
-      cell.p != null &&
-      Number.isFinite(cell.p) &&
-      cell.p >= TRAINING_DAY_PASS_ACCURACY
-    );
+    var pRound = cell && cell.active ? roundAccP01(cell.p) : null;
+    return !!(pRound != null && pRound >= TRAINING_DAY_PASS_ACCURACY);
   }
 
   /** 准确且未判定过慢；无速度常模时准确即流畅（旧口径，仍用于部分兼容） */
@@ -1065,24 +1084,17 @@
     return cell.tooSlow !== true;
   }
 
-  /** 与热图上色同一套短板分 0–1；橙区记 0 */
+  /** 与热图主色同一套：绿 1，黄 0.5，橙 0。块内深浅看 heatCellScore。 */
   function heatMasteryScore(cell) {
-    if (!cell) return 0;
-    var p = cell.p != null && Number.isFinite(Number(cell.p)) ? Math.max(0, Math.min(1, Number(cell.p))) : null;
-    if (p == null) return 0;
-    var pct =
-      cell.timePct != null && Number.isFinite(Number(cell.timePct))
-        ? Math.max(0, Math.min(100, Number(cell.timePct)))
-        : null;
-    if (p < HEAT_P_ORANGE || cell.tooSlow === true || (pct != null && pct >= HEAT_PCT_PLUS1)) {
-      return 0;
-    }
-    return Math.min(heatAccuracyScore(p), heatSpeedScore(pct));
+    var band = heatCellBand(cell);
+    if (band === "green") return 1;
+    if (band === "yellow") return 0.5;
+    return 0;
   }
 
-  /** 达热图熟练顶：q≈1（≥98% 且速分位≤mean−1σ）；仅刷热图补洞用 */
+  /** 达熟练：绿格。仅刷热图补洞用 */
   function isCellHeatMastered(cell) {
-    return heatMasteryScore(cell) >= 1 - 1e-9;
+    return heatCellBand(cell) === "green";
   }
 
   /** 已激活但未流畅（不准，或准但过慢）——开顶/稳梯子用此旧口径 */
@@ -1108,18 +1120,48 @@
     if (cell.fluent === false) return false;
     var p = cell.p;
     if (p == null || !Number.isFinite(p)) return false;
-    var pRound = Math.round(Number(p) * 1000) / 1000;
-    return pRound >= (Number(minP) || 0.95);
+    var pRound = roundAccP01(p);
+    return pRound != null && pRound >= (Number(minP) || 0.95);
   }
 
-  /** 热图上色阈值（二维短板） */
-  var HEAT_P_ORANGE = 0.9;
-  var HEAT_P_GATE = 0.95;
-  var HEAT_P_FLUENT = 0.98;
+  /** 热图九宫格：准度 95% / 97.5%，速度分位 50 / 84。主色取更差一档。 */
+  var HEAT_P_ORANGE = 0.95;
+  var HEAT_P_GATE = 0.975;
+  var HEAT_P_FLUENT = 0.975;
   var HEAT_PCT_MEAN = 50;
   var HEAT_PCT_PLUS1 = 84;
   var HEAT_PCT_MINUS1 = 16;
   var HEAT_GATE_Q = 0.5;
+
+  function effectiveTimePct(cell) {
+    if (cell && cell.timePct != null && Number.isFinite(Number(cell.timePct))) {
+      return Math.max(0, Math.min(100, Number(cell.timePct)));
+    }
+    return MISSING_SPEED_TIME_PCT;
+  }
+
+  /** 掌握分，越大越差。颜色深浅用；与任务洞分去掉 rem 后同一条。 */
+  function heatCellScore(cell) {
+    var pRound = cell ? roundAccP01(cell.p) : null;
+    var pPct = pRound != null ? pRound * 100 : 0;
+    return (100 - pPct) * 5 + effectiveTimePct(cell);
+  }
+
+  function heatCellBand(cell) {
+    if (!cell || !cell.active) return "inactive";
+    var pRound = roundAccP01(cell.p);
+    if (pRound == null) return "unknown";
+    var pct = effectiveTimePct(cell);
+    var tooSlow = cell.tooSlow === true || pct >= HEAT_PCT_PLUS1;
+    if (pRound < HEAT_P_ORANGE || tooSlow) return "orange";
+    if (pRound < HEAT_P_GATE || pct >= HEAT_PCT_MEAN) return "yellow";
+    return "green";
+  }
+
+  function heatScoreT(score, lo, hi) {
+    if (!(hi > lo)) return 0;
+    return Math.max(0, Math.min(1, (score - lo) / (hi - lo)));
+  }
   var HEAT_HSL_YELLOW = { h: 48, s: 78, l: 52 };
   var HEAT_HSL_LIME = { h: 78, s: 66, l: 49 };
   var HEAT_HSL_FLUENT = { h: 116, s: 72, l: 38 };
@@ -1153,64 +1195,41 @@
     );
   }
 
-  /** 准分 0–1：90%→0，95%→GATE_Q，≥98%→1（封顶） */
+  /** 兼容旧短板分：绿格接近 1，黄格约 0.5，橙格 0。深浅改看 heatCellScore。 */
   function heatAccuracyScore(p) {
-    var G = HEAT_GATE_Q;
-    if (p < HEAT_P_GATE) {
-      return ((p - HEAT_P_ORANGE) / (HEAT_P_GATE - HEAT_P_ORANGE)) * G;
-    }
-    if (p >= HEAT_P_FLUENT) return 1;
-    return G + ((p - HEAT_P_GATE) / (HEAT_P_FLUENT - HEAT_P_GATE)) * (1 - G);
+    var pRound = roundAccP01(p);
+    if (pRound == null) return 0;
+    if (pRound < HEAT_P_ORANGE) return 0;
+    if (pRound < HEAT_P_GATE) return HEAT_GATE_Q;
+    return 1;
   }
 
-  /** 速分 0–1：+1σ→0，mean→GATE_Q，≤−1σ→1（封顶）；无分位不拖后腿 */
   function heatSpeedScore(pct) {
-    var G = HEAT_GATE_Q;
-    if (pct == null || !Number.isFinite(pct)) return 1;
-    if (pct >= HEAT_PCT_MEAN) {
-      return Math.max(
-        0,
-        Math.min(G, ((HEAT_PCT_PLUS1 - pct) / (HEAT_PCT_PLUS1 - HEAT_PCT_MEAN)) * G)
-      );
-    }
-    if (pct <= HEAT_PCT_MINUS1) return 1;
-    return G + ((HEAT_PCT_MEAN - pct) / (HEAT_PCT_MEAN - HEAT_PCT_MINUS1)) * (1 - G);
+    var use = pct != null && Number.isFinite(Number(pct)) ? Number(pct) : MISSING_SPEED_TIME_PCT;
+    if (use >= HEAT_PCT_PLUS1) return 0;
+    if (use >= HEAT_PCT_MEAN) return HEAT_GATE_Q;
+    return 1;
   }
 
   /**
-   * 热图格 CSS：二维短板 min(准分, 速分)
-   * - 正确率&lt;90% 或 速度≥mean+1σ → 同一橙族（越差越偏红）
-   * - 否则黄→柠绿门槛（95%+mean）→ 熟练绿（≥98% 且 ≤mean−1σ 封顶）
+   * 热图格 CSS：九宫格主色，块内按掌握分 S 渐变。
+   * 橙=未掌握（准&lt;95% 或分位≥84）；黄=掌握但不熟练；绿=准≥97.5% 且分位&lt;50。
    */
   function heatmapCellInlineStyle(c) {
     if (!c || !c.active) return '';
-    var p = c.p != null ? Math.max(0, Math.min(1, Number(c.p))) : 0.5;
-    var tp = c.timePct;
-    var pct =
-      tp != null && Number.isFinite(Number(tp)) ? Math.max(0, Math.min(100, Number(tp))) : null;
-    var tooSlow = c.tooSlow === true || (pct != null && pct >= HEAT_PCT_PLUS1);
-
-    if (p < HEAT_P_ORANGE || tooSlow) {
-      var badAcc = p < HEAT_P_ORANGE ? 1 - p / HEAT_P_ORANGE : 0;
-      var badSpd =
-        tooSlow && pct != null
-          ? Math.max(0, Math.min(1, (pct - HEAT_PCT_PLUS1) / 16))
-          : tooSlow
-            ? 0.5
-            : 0;
-      var bad = Math.max(badAcc, badSpd);
+    var band = heatCellBand(c);
+    var score = heatCellScore(c);
+    if (band === 'orange') {
+      var bad = heatScoreT(score, 25, 220);
       var orange = heatLerpHsl(HEAT_HSL_ORANGE_MILD, HEAT_HSL_ORANGE_HOT, bad);
       return heatHslToCss(orange, 2 + bad);
     }
-
-    var q = Math.min(heatAccuracyScore(p), heatSpeedScore(pct));
-    var G = HEAT_GATE_Q;
-    if (q <= G) {
-      var t = G > 0 ? q / G : 1;
-      return heatHslToCss(heatLerpHsl(HEAT_HSL_YELLOW, HEAT_HSL_LIME, t), 1.5);
+    if (band === 'yellow') {
+      var ty = heatScoreT(score, 12, 120);
+      return heatHslToCss(heatLerpHsl(HEAT_HSL_LIME, HEAT_HSL_YELLOW, ty), 1.5);
     }
-    var t2 = (q - G) / (1 - G);
-    return heatHslToCss(heatLerpHsl(HEAT_HSL_LIME, HEAT_HSL_FLUENT, t2), 1);
+    var tg = heatScoreT(score, 0, 62);
+    return heatHslToCss(heatLerpHsl(HEAT_HSL_FLUENT, HEAT_HSL_LIME, tg), 1);
   }
 
   var TRAINING_DAY_PASS_ACCURACY = 0.95;
@@ -1244,32 +1263,20 @@
 
   /**
    * 刷热图 pool 内选关（与热图色带对齐）：
-   * ①橙区（p&lt;90% 或 ≥mean+1σ）最差 → ②黄区（90%≤p&lt;95% 且未过慢）最低准 →
+   * ①橙/未掌握最差 → ②黄洞掌握分最高 →
    * ③未达熟练顶 q 最低 → ④已封顶则相对最慢。
    * @returns {{ levelIndex: number, reason: string }|null}
    */
   function isHeatOrangeCell(c) {
-    if (!c || c.p == null || !Number.isFinite(Number(c.p))) return false;
-    var p = Number(c.p);
-    var pct =
-      c.timePct != null && Number.isFinite(Number(c.timePct)) ? Number(c.timePct) : null;
-    var tooSlow = c.tooSlow === true || (pct != null && pct >= HEAT_PCT_PLUS1);
-    return p < HEAT_P_ORANGE || tooSlow;
+    return heatCellBand(c) === "orange";
   }
 
   function heatOrangeBadness(c) {
-    var p = Math.max(0, Math.min(1, Number(c.p)));
-    var pct =
-      c.timePct != null && Number.isFinite(Number(c.timePct)) ? Number(c.timePct) : null;
-    var tooSlow = c.tooSlow === true || (pct != null && pct >= HEAT_PCT_PLUS1);
-    var badAcc = p < HEAT_P_ORANGE ? 1 - p / HEAT_P_ORANGE : 0;
-    var badSpd =
-      tooSlow && pct != null
-        ? Math.max(0, Math.min(1, (pct - HEAT_PCT_PLUS1) / 16))
-        : tooSlow
-          ? 0.5
-          : 0;
-    return Math.max(badAcc, badSpd);
+    return heatCellScore(c);
+  }
+
+  function isHeatYellowCell(c) {
+    return heatCellBand(c) === "yellow";
   }
 
   function recommendTrainingBrushInPool(cellsResult, brushPoolMax) {
@@ -1303,7 +1310,7 @@
       return {
         levelIndex: worstOrange.levelIndex,
         reason:
-          worstOrange.p != null && Number(worstOrange.p) < HEAT_P_ORANGE
+          roundAccP01(worstOrange.p) != null && roundAccP01(worstOrange.p) < HEAT_P_ORANGE
             ? 'brush_fix_orange_acc'
             : 'brush_fix_orange_slow',
       };
@@ -1311,36 +1318,24 @@
 
     var yellow = [];
     for (var y = 0; y < activeInPool.length; y++) {
-      var cy = activeInPool[y];
-      var py = cy.p;
-      if (py == null || !Number.isFinite(py)) continue;
-      if (py >= HEAT_P_ORANGE && py < TRAINING_BRUSH_PASS_ACCURACY && !isHeatOrangeCell(cy)) {
-        yellow.push(cy);
-      }
+      if (isHeatYellowCell(activeInPool[y])) yellow.push(activeInPool[y]);
     }
     if (yellow.length) {
       var bestYellow = yellow[0];
       for (var yk = 1; yk < yellow.length; yk++) {
-        if (cmpMinWeightedP(yellow[yk], bestYellow) < 0) bestYellow = yellow[yk];
+        if (heatCellScore(yellow[yk]) > heatCellScore(bestYellow) + 1e-9) bestYellow = yellow[yk];
       }
       return { levelIndex: bestYellow.levelIndex, reason: 'brush_fix_yellow' };
     }
 
     var needPolish = [];
     for (var t = 0; t < activeInPool.length; t++) {
-      if (isCellFluent(activeInPool[t]) && !isCellHeatMastered(activeInPool[t])) {
-        needPolish.push(activeInPool[t]);
-      }
+      if (heatCellBand(activeInPool[t]) === "green") needPolish.push(activeInPool[t]);
     }
     if (needPolish.length) {
       var bestQ = needPolish[0];
       for (var u = 1; u < needPolish.length; u++) {
-        var qa = heatMasteryScore(needPolish[u]);
-        var qb = heatMasteryScore(bestQ);
-        if (qa < qb - 1e-9) bestQ = needPolish[u];
-        else if (Math.abs(qa - qb) <= 1e-9 && cmpSlowestFirst(needPolish[u], bestQ) < 0) {
-          bestQ = needPolish[u];
-        }
+        if (heatCellScore(needPolish[u]) > heatCellScore(bestQ) + 1e-9) bestQ = needPolish[u];
       }
       return { levelIndex: bestQ.levelIndex, reason: 'brush_pick_mastery' };
     }
@@ -1387,7 +1382,7 @@
 
   /**
    * 小数等：在已解锁 pool 内选关（不要求 active）。
-   * 优先级：无 p（补洞）→ 橙区最差 → 黄区最低准 → 未达熟练顶 → 相对最慢。
+   * 优先级：无 p（补洞）→ 未掌握最差 → 黄洞 → 绿格里掌握分较差者。
    * @returns {{ levelIndex: number, reason: string }|null}
    */
   function recommendUnlockedWeightedBrush(cellsResult, poolMax) {
@@ -1435,7 +1430,7 @@
       return {
         levelIndex: worstOrange.levelIndex,
         reason:
-          worstOrange.p != null && Number(worstOrange.p) < HEAT_P_ORANGE
+          roundAccP01(worstOrange.p) != null && roundAccP01(worstOrange.p) < HEAT_P_ORANGE
             ? 'brush_fix_orange_acc'
             : 'brush_fix_orange_slow',
       };
@@ -1443,36 +1438,24 @@
 
     var yellow = [];
     for (var y = 0; y < pool.length; y++) {
-      var cy = pool[y];
-      var py = cy.p;
-      if (py == null || !Number.isFinite(py)) continue;
-      if (py >= HEAT_P_ORANGE && py < TRAINING_BRUSH_PASS_ACCURACY && !isHeatOrangeCell(cy)) {
-        yellow.push(cy);
-      }
+      if (isHeatYellowCell(pool[y])) yellow.push(pool[y]);
     }
     if (yellow.length) {
       var bestYellow = yellow[0];
       for (var yk = 1; yk < yellow.length; yk++) {
-        if (cmpMinWeightedP(yellow[yk], bestYellow) < 0) bestYellow = yellow[yk];
+        if (heatCellScore(yellow[yk]) > heatCellScore(bestYellow) + 1e-9) bestYellow = yellow[yk];
       }
       return { levelIndex: bestYellow.levelIndex, reason: 'brush_fix_yellow' };
     }
 
     var needPolish = [];
     for (var np = 0; np < pool.length; np++) {
-      if (isCellFluent(pool[np]) && !isCellHeatMastered(pool[np])) {
-        needPolish.push(pool[np]);
-      }
+      if (heatCellBand(pool[np]) === "green") needPolish.push(pool[np]);
     }
     if (needPolish.length) {
       var bestQ = needPolish[0];
       for (var uq = 1; uq < needPolish.length; uq++) {
-        var qa = heatMasteryScore(needPolish[uq]);
-        var qb = heatMasteryScore(bestQ);
-        if (qa < qb - 1e-9) bestQ = needPolish[uq];
-        else if (Math.abs(qa - qb) <= 1e-9 && cmpSlowestFirst(needPolish[uq], bestQ) < 0) {
-          bestQ = needPolish[uq];
-        }
+        if (heatCellScore(needPolish[uq]) > heatCellScore(bestQ) + 1e-9) bestQ = needPolish[uq];
       }
       return { levelIndex: bestQ.levelIndex, reason: 'brush_pick_mastery' };
     }
@@ -1593,8 +1576,8 @@
     var heatPrefix = L.heatDayPrefix || '热图日';
     if (code === 'brush_fix_orange_acc') {
       return result.dayMode === 'heat'
-        ? heatPrefix + '：' + (L.brushFixOrangeAccPlain || '补橙区（准<90%，最差）')
-        : L.brushFixOrangeAcc || '刷热图：补橙区（准<90%，最差）';
+        ? heatPrefix + '：' + (L.brushFixOrangeAccPlain || '补未掌握（准<95%，最差）')
+        : L.brushFixOrangeAcc || '刷热图：补未掌握（准<95%，最差）';
     }
     if (code === 'brush_fix_orange_slow') {
       return result.dayMode === 'heat'
@@ -1603,8 +1586,8 @@
     }
     if (code === 'brush_fix_yellow') {
       return result.dayMode === 'heat'
-        ? heatPrefix + '：' + (L.brushFixYellowPlain || '补黄区（90%≤准<95%，最低）')
-        : L.brushFixYellow || '刷热图：补黄区（90%≤准<95%，最低）';
+        ? heatPrefix + '：' + (L.brushFixYellowPlain || '补黄洞（掌握但不熟练）')
+        : L.brushFixYellow || '刷热图：补黄洞（掌握但不熟练）';
     }
     if (code === 'brush_fix_red') {
       return result.dayMode === 'heat'
@@ -1870,6 +1853,8 @@
     TRAINING_SPEED_SLOW_SD: TRAINING_SPEED_SLOW_SD,
     TRAINING_FLOW_STORAGE_PREFIX: TRAINING_FLOW_STORAGE_PREFIX,
     TRAINING_FAILS_BEFORE_BRUSH: TRAINING_FAILS_BEFORE_BRUSH,
+    heatCellBand: heatCellBand,
+    heatCellScore: heatCellScore,
     percentileFromQuantileSummary: percentileFromQuantileSummary,
     percentileFromMeanSd: percentileFromMeanSd,
     standardNormalCdf: standardNormalCdf,

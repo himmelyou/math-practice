@@ -351,23 +351,18 @@ function formatTrainingProgress(runs, cohort, capMs, HM, todayKey) {
   let fluentCount = 0;
   cells.forEach((c) => {
     if (!c || !c.active) return;
-    if (c.fluent === true) {
-      fluentCount += 1;
+    if (HM && typeof HM.heatCellBand === "function") {
+      if (HM.heatCellBand(c) === "green") fluentCount += 1;
       return;
     }
-    // 兼容旧热图脚本未带 fluent 字段：准确且未标过慢
-    if (
-      c.fluent == null &&
-      c.p != null &&
-      Number.isFinite(c.p) &&
-      Math.round(Number(c.p) * 1000) / 1000 >= 0.95 &&
-      c.tooSlow !== true
-    ) {
-      fluentCount += 1;
-    }
+    const pRound =
+      c.p != null && Number.isFinite(Number(c.p)) ? Math.round(Number(c.p) * 1000) / 1000 : null;
+    const pct =
+      c.timePct != null && Number.isFinite(Number(c.timePct)) ? Number(c.timePct) : 69;
+    if (pRound != null && pRound >= 0.975 && pct < 50 && c.tooSlow !== true) fluentCount += 1;
   });
 
-  const reason = "流畅掌握 " + fluentCount + "/" + levelCount;
+  const reason = "熟练 " + fluentCount + "/" + levelCount;
   const clearEstimateSec = overviewUserIndex.estimateClearSecFromHeat(heat);
 
   return {

@@ -386,22 +386,19 @@ function recomputeSurvivalBestFromRuns(u, runs) {
 
 function countFluentFromHeat(heat) {
   const cells = (heat && heat.cells) || [];
+  const HM = getJmlStatsHeatmap();
   let fluentCount = 0;
   cells.forEach((c) => {
     if (!c || !c.active) return;
-    if (c.fluent === true) {
-      fluentCount += 1;
+    if (HM && typeof HM.heatCellBand === "function") {
+      if (HM.heatCellBand(c) === "green") fluentCount += 1;
       return;
     }
-    if (
-      c.fluent == null &&
-      c.p != null &&
-      Number.isFinite(c.p) &&
-      Math.round(Number(c.p) * 1000) / 1000 >= 0.95 &&
-      c.tooSlow !== true
-    ) {
-      fluentCount += 1;
-    }
+    const pRound =
+      c.p != null && Number.isFinite(Number(c.p)) ? Math.round(Number(c.p) * 1000) / 1000 : null;
+    const pct =
+      c.timePct != null && Number.isFinite(Number(c.timePct)) ? Number(c.timePct) : 69;
+    if (pRound != null && pRound >= 0.975 && pct < 50 && c.tooSlow !== true) fluentCount += 1;
   });
   return fluentCount;
 }
@@ -493,6 +490,7 @@ function isTrainingFluentCohortStale(u, cohortBuiltAt) {
   }
   const stamped = Number(u.trainingFluentCohortBuiltAt);
   if (!Number.isFinite(stamped)) return true;
+  if (Number(u.trainingFluentRule) !== 70) return true;
   return stamped !== Number(cohortBuiltAt);
 }
 
@@ -527,6 +525,10 @@ function setTrainingFluentCount(u, fluentCount, cohortBuiltAt) {
       u.trainingFluentCohortBuiltAt = b;
       changed = true;
     }
+  }
+  if (u.trainingFluentRule !== 70) {
+    u.trainingFluentRule = 70;
+    changed = true;
   }
   return changed;
 }

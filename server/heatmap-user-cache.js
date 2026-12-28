@@ -5,8 +5,8 @@
 const fs = require("fs");
 const path = require("path");
 
-/** v5：二选一/按局速度门槛 90%→75%；旧快照一律作废重算 */
-const SCHEMA_VERSION = 5;
+/** v6：缺速度分位改为 mean+0.5σ（约 69），且不再标过慢；旧快照一律作废重算 */
+const SCHEMA_VERSION = 6;
 
 function createHeatmapUserCache(opts) {
   const dataDir = opts.dataDir;

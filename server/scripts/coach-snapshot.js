@@ -18,8 +18,9 @@ const REPO_ROOT = path.resolve(__dirname, "..", "..");
 const ENV_FILE = path.join(REPO_ROOT, ".env");
 const OUT_DIR = path.join(REPO_ROOT, "coach-snapshots");
 
-const HEAT_P_ORANGE = 0.9;
-const HEAT_P_YELLOW = 0.95;
+const HEAT_P_ORANGE = 0.95;
+const HEAT_P_YELLOW = 0.975;
+const MISSING_SPEED_TIME_PCT = 69;
 
 function loadDotEnv(filePath) {
   const out = {};
@@ -148,8 +149,13 @@ function heatBand(cell) {
   if (!cell || !cell.active) return "inactive";
   const p = cell.p != null && Number.isFinite(Number(cell.p)) ? Number(cell.p) : null;
   if (p == null) return "unknown";
-  if (p < HEAT_P_ORANGE || cell.tooSlow === true) return "orange";
-  if (p < HEAT_P_YELLOW) return "yellow";
+  const pR = Math.round(p * 1000) / 1000;
+  const pct =
+    cell.timePct != null && Number.isFinite(Number(cell.timePct))
+      ? Number(cell.timePct)
+      : MISSING_SPEED_TIME_PCT;
+  if (pR < HEAT_P_ORANGE || cell.tooSlow === true || pct >= 84) return "orange";
+  if (pR < HEAT_P_YELLOW || pct >= 50) return "yellow";
   return "fluent";
 }
 

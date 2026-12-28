@@ -1,4 +1,7 @@
 /**
+ * 练习建议 v0.70：热图九宫格。准 95%/97.5%，速分位 50/84。
+ * 橙=未掌握，黄=掌握但不熟练（黄洞），绿=熟练（绿补）。旧「黄橙洞」只保留黄洞。
+ * 未掌握排在黄洞前。缺速度分位按 mean+0.5σ（约 69）。
  * 练习建议 v0.69：黄橙洞分分位改为 ×1，与绿补对齐。
  * 洞分 (13−rem)×100+(100−准%)×5+分位×1；绿补仍无 rem。
  * v0.68：绿补去掉 rem；准度×5、分位×1、薄项×5（上限 20）。
@@ -40,7 +43,7 @@
  * v0.35：四则未流畅先占座。v0.34：成功线冻结。
  */
 (function (root) {
-  var RULE_VERSION = "0.69-provisional";
+  var RULE_VERSION = "0.70-provisional";
   /** 旧质数合数局：掌握 50 题 ×5 分，与成就 isPrimeCompositeRunCompleted 同口径 */
   var PRIME_CLEAR_SCORE = 250;
   var Modes = null;
@@ -93,10 +96,16 @@
   var ARITH_PUBLIC_LEVEL_COUNT = 16;
   var ARITH_PUBLIC_MAX_INDEX = ARITH_PUBLIC_LEVEL_COUNT - 1;
   var ARITH_TOTAL_LEVEL_COUNT = 20;
-  var HEAT_P_ORANGE = 0.9;
-  var HEAT_P_YELLOW = 0.95;
+  /** 未掌握线：准度低于此为橙 */
+  var HEAT_P_ORANGE = 0.95;
+  /** 熟练线：准度达到此且够快才是绿。准度任务本局目标同此。 */
+  var HEAT_P_YELLOW = 0.975;
+  /** 速度任务本局准度下限；闯关合格线仍用 95% */
+  var HEAT_P_MASTERED = 0.95;
   /** 绿档补格权重：离此越远越先补；不是任务及格线 */
   var HEAT_P_STABLE = 0.97;
+  /** 缺速度时的分位，均值 +0.5σ */
+  var MISSING_SPEED_TIME_PCT = 69;
   var AHEAD_MASTERED_N = 80;
   /** Q3：绿快底板连续档数 */
   var FLOOR_MIN = 4;
@@ -232,8 +241,9 @@
         ? Number(cell.timePct)
         : null;
     var tooSlow = cell.tooSlow === true || (pct != null && pct >= HEAT_PCT_PLUS1);
-    if (pR < HEAT_P_ORANGE || tooSlow) return "orange";
-    if (pR < HEAT_P_YELLOW || (pct != null && pct >= FAST_TIME_PCT)) return "yellow";
+    if (pct == null) pct = MISSING_SPEED_TIME_PCT;
+    if (pR < HEAT_P_ORANGE || tooSlow || pct >= HEAT_PCT_PLUS1) return "orange";
+    if (pR < HEAT_P_YELLOW || pct >= FAST_TIME_PCT) return "yellow";
     return "fluent";
   }
 
@@ -250,15 +260,15 @@
 
   function stageLabelOf(row) {
     if (row.stage === "weak" && accAtLeast(row.p, HEAT_P_ORANGE)) {
-      return "会但过慢";
+      return "未掌握·过慢";
     }
-    if (row.stage === "weak") return "不会/很生";
+    if (row.stage === "weak") return "未掌握";
     if (row.stage === "shaky" && accAtLeast(row.p, HEAT_P_YELLOW)) {
-      return "会但偏慢";
+      return "掌握但不熟练·偏慢";
     }
-    if (row.stage === "shaky") return "不熟";
+    if (row.stage === "shaky") return "掌握但不熟练";
     if (row.stage === "thin") return "样本薄";
-    if (row.stage === "mastered") return "会了";
+    if (row.stage === "mastered") return "熟练";
     if (row.stage === "no_data") return "无数据";
     return row.stage;
   }
@@ -370,7 +380,9 @@
   }
 
   function timePctVal(row) {
-    return row && row.timePct != null && Number.isFinite(Number(row.timePct)) ? Number(row.timePct) : 0;
+    return row && row.timePct != null && Number.isFinite(Number(row.timePct))
+      ? Number(row.timePct)
+      : MISSING_SPEED_TIME_PCT;
   }
 
   function curriculumConfig() {
@@ -484,8 +496,8 @@
     if (p == null) p = 0;
     p = roundAccP01(p);
     if (p == null) p = 0;
-    if (p >= HEAT_P_YELLOW) return 0;
-    return Math.min(100, ((HEAT_P_YELLOW - p) / (1 - HEAT_P_YELLOW)) * 100);
+    if (p >= HEAT_P_MASTERED) return 0;
+    return Math.min(100, ((HEAT_P_MASTERED - p) / (1 - HEAT_P_MASTERED)) * 100);
   }
 
   /**
@@ -533,12 +545,25 @@
     });
   }
 
-  /**
-   * 未通关摸底：四则校内黄橙先 ≤闯关顶（与 elevate 的 L1～顶同口径），段内仍按洞分；
-   * 顶后黄橙接在后面，不插到顶前洞之前。无纪录 / 已通关传 null → 纯洞分。
-   * 不把闯关插回「≤n 与 &gt;n 之间」（闯关进队仍独立）。
-   */
-  function sortArithSchoolHoles(rows, levelBestIndex) {
+  function isUnmasteredRow(row) {
+    return !!(row && (row.band === "orange" || row.stage === "weak"));
+  }
+
+  function isYellowHoleRow(row) {
+    return !!(row && !isUnmasteredRow(row) && (row.band === "yellow" || row.stage === "shaky"));
+  }
+
+  function splitPracticeRows(rows) {
+    var unmastered = [];
+    var yellow = [];
+    (rows || []).forEach(function (r) {
+      if (isUnmasteredRow(r)) unmastered.push(r);
+      else if (isYellowHoleRow(r)) yellow.push(r);
+    });
+    return { unmastered: unmastered, yellow: yellow };
+  }
+
+  function sortRowsByCap(rows, levelBestIndex) {
     var list = rows || [];
     if (
       levelBestIndex == null ||
@@ -559,6 +584,22 @@
       }
     });
     return sortHolesWorstFirst(atOrBefore).concat(sortHolesWorstFirst(after));
+  }
+
+  /** 未掌握先于黄洞。未通关时各档内部仍先 ≤闯关顶。 */
+  function orderPracticeRows(rows, levelBestIndex) {
+    var parts = splitPracticeRows(rows);
+    return sortRowsByCap(parts.unmastered, levelBestIndex).concat(
+      sortRowsByCap(parts.yellow, levelBestIndex)
+    );
+  }
+
+  /**
+   * 未通关摸底：四则先未掌握、再黄洞；各档先 ≤闯关顶。
+   * 无纪录 / 已通关传 null → 各档纯洞分。
+   */
+  function sortArithSchoolHoles(rows, levelBestIndex) {
+    return orderPracticeRows(rows, levelBestIndex);
   }
 
   function pctText(p) {
@@ -636,7 +677,7 @@
     for (var i = 0; i < list.length; i += 1) {
       var p = list[i] && list[i].p != null && Number.isFinite(Number(list[i].p)) ? Number(list[i].p) : null;
       var pR = roundAccP01(p);
-      if (pR == null || pR < HEAT_P_YELLOW) break;
+      if (pR == null || pR < HEAT_P_MASTERED) break;
       top = i;
     }
     return top;
@@ -657,8 +698,8 @@
   }
 
   /**
-   * L1～原最高关（含）均为绿快：准≥95% 且 timePct&lt;50。
-   * 无纪录、缺数据、或缺分位 → false（摸底闯关仍可排，但不提权）。
+   * L1～原最高关（含）均为绿：准≥97.5% 且 timePct&lt;50。缺分位按 69，不算绿。
+   * 无纪录或缺数据 → false（摸底闯关仍可排，但不提权）。
    */
   function foundationGreenThroughBest(rows, bestIdx) {
     if (bestIdx == null || !Number.isFinite(Number(bestIdx)) || Number(bestIdx) < 0) return false;
@@ -667,10 +708,7 @@
     for (var i = 0; i <= top; i += 1) {
       var r = list[i];
       if (!r || !(r.n > 0)) return false;
-      var p = r.p != null && Number.isFinite(Number(r.p)) ? Number(r.p) : null;
-      if (!accAtLeast(p, HEAT_P_YELLOW)) return false;
-      var tp = r.timePct != null && Number.isFinite(Number(r.timePct)) ? Number(r.timePct) : null;
-      if (tp == null || tp >= FAST_TIME_PCT) return false;
+      if (r.band !== "fluent") return false;
     }
     return true;
   }
@@ -1053,8 +1091,11 @@
    */
   function aheadHoleEligible(row) {
     if (!row || row.blocked || row.prior !== "ahead") return false;
-    if (row.stage !== "weak" && row.stage !== "shaky") return false;
-    return row.p != null && Number.isFinite(Number(row.p));
+    if (row.p == null || !Number.isFinite(Number(row.p))) return false;
+    if (isYellowHoleRow(row)) return true;
+    /** 超前未掌握：准度已到 95% 但过慢可以练；准度不够先自学 */
+    if (isUnmasteredRow(row) && accAtLeast(row.p, HEAT_P_MASTERED)) return true;
+    return false;
   }
 
   /**
@@ -1367,7 +1408,7 @@
       var sg = { kind: "mode_gap", modeId: pack.modeId, row: pack.gapRow, tier: "gap" };
       if (okKey(sg)) return sg;
     }
-    var holes = sortHolesWorstFirst(pack.schoolHoles || []);
+    var holes = orderPracticeRows(pack.schoolHoles || [], null);
     var i;
     for (i = 0; i < holes.length; i += 1) {
       var s0 = { kind: "mode", modeId: pack.modeId, row: holes[i], tier: "hole" };
@@ -1399,7 +1440,7 @@
           var gSeed = { kind: "mode_gap", modeId: pack.modeId, row: pack.gapRow, tier: "gap" };
           if (okSeed(gSeed)) return gSeed;
         } else if (tiers[t] === "hole") {
-          var holes = sortHolesWorstFirst(pack.schoolHoles || []);
+          var holes = orderPracticeRows(pack.schoolHoles || [], null);
           for (i = 0; i < holes.length; i += 1) {
             var hSeed = { kind: "mode", modeId: pack.modeId, row: holes[i], tier: "hole" };
             if (okSeed(hSeed)) return hSeed;
@@ -1695,13 +1736,13 @@
       if (tier === "gap" && pack.gapRow) {
         out.push({ kind: "mode_gap", modeId: pack.modeId, row: pack.gapRow, tier: "gap" });
       } else if (tier === "hole") {
-        sortHolesWorstFirst(pack.schoolHoles || []).forEach(function (r) {
+        orderPracticeRows(pack.schoolHoles || [], null).forEach(function (r) {
           out.push({ kind: "mode", modeId: pack.modeId, row: r, tier: "hole" });
         });
       } else if (tier === "open" && pack.openRow) {
         out.push({ kind: "mode_open", modeId: pack.modeId, row: pack.openRow, tier: "open" });
       } else if (tier === "ahead") {
-        sortHolesWorstFirst(pack.aheadHoles || []).forEach(function (r) {
+        orderPracticeRows(pack.aheadHoles || [], null).forEach(function (r) {
           out.push({ kind: "mode", modeId: pack.modeId, row: r, tier: "ahead" });
         });
       } else if (tier === "fill") {
@@ -1792,12 +1833,12 @@
     var holes = [];
     var seedKind = "mode";
     if (modeId === "arithmetic") {
-      holes = sortHolesWorstFirst(ctx.schoolHoles || []);
+      holes = orderPracticeRows(ctx.schoolHoles || [], null);
       seedKind = "training";
     } else {
       var pack = ctx.modePacks && ctx.modePacks[modeId];
       if (!pack) return null;
-      holes = sortHolesWorstFirst(pack.schoolHoles || []);
+      holes = orderPracticeRows(pack.schoolHoles || [], null);
     }
     var i;
     for (i = 0; i < holes.length; i += 1) {
@@ -1880,7 +1921,7 @@
       if (openR) stream.push({ kind: "open", row: openR, tier: "open" });
     }
     if (canScheduleAheadHoles(ctx.rows || [])) {
-      sortHolesWorstFirst(ctx.aheadHoles || []).forEach(function (r) {
+      orderPracticeRows(ctx.aheadHoles || [], null).forEach(function (r) {
         stream.push({ kind: "training", row: r, tier: "ahead" });
       });
     }
@@ -2614,11 +2655,11 @@
     if (!stats || !stats.n) return false;
     if (task.successKind === "speed_step") {
       if (task.targetAvgSec == null || stats.avgSec == null) return false;
-      if (!accAtLeast(stats.p, HEAT_P_YELLOW)) return false;
+      if (!accAtLeast(stats.p, HEAT_P_MASTERED)) return false;
       return Number(stats.avgSec) <= Number(task.targetAvgSec) + 1e-9;
     }
     if (stats.p == null) return false;
-    return accAtLeast(stats.p, HEAT_P_YELLOW);
+    return accAtLeast(stats.p, task.targetP != null ? task.targetP : HEAT_P_YELLOW);
   }
 
   /** Q8/Q9 已废：当日无限再试；不适合练的关靠次日整单重算换掉。 */
@@ -3040,7 +3081,7 @@
         "成功：本局均速 ≤ " +
         (sec != null ? sec + "s" : "开单均速") +
         "，且本局准度 ≥ " +
-        pctText(HEAT_P_YELLOW) +
+        pctText(HEAT_P_MASTERED) +
         (tp != null ? "（对照 timePct→" + tp + "）" : "")
       );
     }
@@ -3367,18 +3408,18 @@
         "−runNEff)×" +
         FILLER_THIN_WEIGHT +
         "；按局模式直接用 nEff，按题模式 nEff÷每局题数",
-      "Q13 黄橙与热图二维上色对齐：橙=准<90%或timePct≥" +
+      "Q13 九宫格：橙=未掌握，准<95%或timePct≥" +
         HEAT_PCT_PLUS1 +
-        "；黄=准<95%或timePct≥" +
+        "；黄=掌握但不熟练，准<97.5%或timePct≥" +
         FAST_TIME_PCT +
-        "。洞分=(13−rem)×" +
+        "；绿=熟练。任务黄洞只收黄格，未掌握先于黄洞。洞分=(13−rem)×" +
         HOLE_REM_WEIGHT +
         "+(100−准%)×" +
         HOLE_ACC_WEIGHT +
         "+分位×" +
         HOLE_SPEED_WEIGHT +
         "（v0.69；rem=同步年级+难度/10；准×5 分位×1）",
-      "Q14 已激活校内均流畅（准≥95%且未过慢，与模式梯子同）才开一档已学/同步空关；其后可排超前里已有数据的黄橙；空关不开；多模式同此。偏慢黄档不挡开新。v0.61：同梯子更高关有数据、更低关无数据 → 补空洞压在黄橙前（成功线同开新）。v0.62：四则硬留不熟练/黄橙只数已学·同步（超前不抬硬留；冲榜仍看 L1–L16）。其它模式只坐剩余格。质数合数=因倍 Y0（五年级起；不挡四年级推 Y1+）。Q17 错题≥30；L1–L16 全激活后才考虑其它模式；生存不进；拆括号进特殊序末位（同步年级 L1=4/L2=5/L3=6/L4=L5=7；≤3 暂不）。v0.55：特殊/小数仅当仍有校内黄橙或可开新才年级硬留；绿补跨模式比 fillerScore",
+      "Q14 已激活校内均已掌握（准≥95%且未过慢）才开一档已学/同步空关；黄档不挡开新。其后可排超前黄洞，以及准度已到 95% 的超前未掌握；准度不够的超前未掌握不进队。空关不开。v0.61：补空洞压在未掌握和黄洞前。v0.62：四则硬留未掌握/未全绿只数已学·同步。冲榜须 L1–L16 全绿。",
       "Q15 已通关（平台型与底板型相同）：热图预估全通≤纪录×" +
         SCAN_CLEAR_IMPROVE +
         " 且 L1–L16 无黄橙才再排冲榜闯关（每关10题均速×" +
