@@ -293,6 +293,7 @@
       meanLnCorrect: null,
       medianLnCorrect: null,
       timePct: null,
+      cohortMedianSec: null,
       tooSlow: null,
       accurate: false,
       fluent: false,
@@ -413,6 +414,7 @@
         meanLnCorrect: meanLn,
         medianLnCorrect: meanLn,
         timePct: timePct,
+        cohortMedianSec: cohortMedianSecFromLnQ(lnQ),
         tooSlow: tooSlow,
         accurate: accurate,
         fluent: fluent,
@@ -543,6 +545,14 @@
     var cdf = standardNormalCdf(z);
     if (cdf == null) return null;
     return Math.max(0, Math.min(100, cdf * 100));
+  }
+
+  /** 全体答对耗时 ln 均值对应的中位秒数（分位 50）。 */
+  function cohortMedianSecFromLnQ(lnQ) {
+    if (!lnQ || !Number.isFinite(Number(lnQ.mean))) return null;
+    var sec = Math.exp(Number(lnQ.mean)) / 1000;
+    if (!(sec > 0) || !Number.isFinite(sec)) return null;
+    return sec;
   }
 
   /** 分位点摘要 → 百分位 0–100（优先 mean/sd 正态；否则 q10…q90 插值）。越大越慢。 */
@@ -854,6 +864,7 @@
       meanLnCorrect: meanLn,
       medianLnCorrect: meanLn,
       timePct: timePct,
+      cohortMedianSec: cohortMedianSecFromLnQ(lnQ),
       tooSlow: tooSlow,
       accurate: accurate,
       fluent: fluent,

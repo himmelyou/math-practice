@@ -1504,6 +1504,7 @@ function computePracticePlanForUsername(username, opts) {
       runs: snapshot ? [] : runs,
       cells,
       modeCells,
+      cohortsByCategory: cohortsByCategoryForHeatmap(),
       wrongAnswersVisible: visibleWrongAnswers(user).length,
       heatmapPayload: heatPayload,
       store: practicePlanStore,

@@ -7957,8 +7957,7 @@
         return { kind: "success" };
       }
       if (kind === "speed_step") {
-        const okP =
-          stats.p != null && Number(stats.p) >= DAILY_TASK_SPEED_ACC_MIN - 1e-9;
+        const okP = dailyTaskAccAtLeast(stats.p, DAILY_TASK_SPEED_ACC_MIN);
         const tgt = dailyTaskPlay && dailyTaskPlay.targetAvgSec;
         const okS =
           tgt == null ||
@@ -7966,7 +7965,25 @@
           (stats.avgSec != null && Number(stats.avgSec) <= Number(tgt) + 1e-9);
         return { kind: okP && okS ? "success" : "fail" };
       }
-      if (stats.p != null && Number(stats.p) >= DAILY_TASK_SPEED_ACC_MIN - 1e-9) {
+      if (kind === "precision_step") {
+        const needP =
+          dailyTaskPlay && dailyTaskPlay.targetP != null
+            ? Number(dailyTaskPlay.targetP)
+            : DAILY_TASK_PRECISION_ACC_MIN;
+        const okP = dailyTaskAccAtLeast(stats.p, needP);
+        const tgt = dailyTaskPlay && dailyTaskPlay.targetAvgSec;
+        const okS =
+          tgt != null &&
+          Number.isFinite(Number(tgt)) &&
+          stats.avgSec != null &&
+          Number(stats.avgSec) < Number(tgt) - 1e-9;
+        return { kind: okP && okS ? "success" : "fail" };
+      }
+      const accNeed =
+        dailyTaskPlay && dailyTaskPlay.targetP != null
+          ? Number(dailyTaskPlay.targetP)
+          : DAILY_TASK_SPEED_ACC_MIN;
+      if (dailyTaskAccAtLeast(stats.p, accNeed)) {
         return { kind: "success" };
       }
       return { kind: "fail" };
@@ -8030,11 +8047,18 @@
       if (kind === "speed_step") {
         tgtSpd = formatDailyTaskSecValue(dailyTaskPlay.targetAvgSec);
         tgtAcc = formatDailyTaskPct(DAILY_TASK_SPEED_ACC_MIN);
+      } else if (kind === "precision_step") {
+        tgtSpd = formatDailyTaskSecValue(dailyTaskPlay.targetAvgSec);
+        tgtAcc = formatDailyTaskPct(
+          dailyTaskPlay.targetP != null ? dailyTaskPlay.targetP : DAILY_TASK_PRECISION_ACC_MIN
+        );
       } else if (kind === "open_activate" || kind === "level_reach") {
         tgtSpd = dash;
         tgtAcc = dash;
       } else {
-        tgtAcc = formatDailyTaskPct(DAILY_TASK_SPEED_ACC_MIN);
+        tgtAcc = formatDailyTaskPct(
+          dailyTaskPlay.targetP != null ? dailyTaskPlay.targetP : DAILY_TASK_SPEED_ACC_MIN
+        );
       }
       if (titleEl) {
         let title = "";
@@ -8423,7 +8447,17 @@
         if (sec) return tf("dailyTasks.goal.speed", { sec: sec, acc: acc });
         return tf("dailyTasks.goal.speedNoSec", { acc: acc });
       }
-      return tf("dailyTasks.goal.acc", { acc: formatDailyTaskCardPct(DAILY_TASK_SPEED_ACC_MIN) });
+      if (step.successKind === "precision_step") {
+        const acc = formatDailyTaskCardPct(
+          step.targetP != null ? step.targetP : DAILY_TASK_PRECISION_ACC_MIN
+        );
+        const sec = formatDailyTaskCardSec(step.targetAvgSec).replace(/s$/, "");
+        if (sec) return tf("dailyTasks.goal.precision", { sec: sec, acc: acc });
+        return tf("dailyTasks.goal.precisionNoSec", { acc: acc });
+      }
+      return tf("dailyTasks.goal.acc", {
+        acc: formatDailyTaskCardPct(step.targetP != null ? step.targetP : DAILY_TASK_SPEED_ACC_MIN),
+      });
     }
 
     function dailyTaskProgressText(step) {
@@ -12082,6 +12116,8 @@
         "dailyTasks.goal.open": "1 局或 20 題",
         "dailyTasks.goal.speed": "均速≤{sec}s 且準≥{acc}",
         "dailyTasks.goal.speedNoSec": "均速↓ 且準≥{acc}",
+        "dailyTasks.goal.precision": "均速<{sec}s 且準≥{acc}",
+        "dailyTasks.goal.precisionNoSec": "快過中位 且準≥{acc}",
         "dailyTasks.goal.acc": "準≥{acc}",
         "dailyTasks.goal.accUp": "準度↑",
         "dailyTasks.goal.wrongbook": "完成一次練習（做對清掉）",
@@ -12663,6 +12699,8 @@
         "dailyTasks.goal.open": "1 run or 20 questions",
         "dailyTasks.goal.speed": "Avg ≤{sec}s and acc ≥{acc}",
         "dailyTasks.goal.speedNoSec": "Faster, acc ≥{acc}",
+        "dailyTasks.goal.precision": "Avg <{sec}s and acc ≥{acc}",
+        "dailyTasks.goal.precisionNoSec": "Faster than median, acc ≥{acc}",
         "dailyTasks.goal.acc": "Acc ≥{acc}",
         "dailyTasks.goal.accUp": "Accuracy up",
         "dailyTasks.goal.wrongbook": "Finish one practice (correct ones cleared)",
@@ -20167,6 +20205,12 @@
     }
 
     const DAILY_TASK_SPEED_ACC_MIN = 0.95;
+    const DAILY_TASK_PRECISION_ACC_MIN = 0.975;
+
+    function dailyTaskAccAtLeast(p, min) {
+      if (p == null || !Number.isFinite(Number(p))) return false;
+      return Math.round(Number(p) * 1000) / 1000 >= Number(min);
+    }
     const DAILY_TASK_METRIC_DASH = "--";
 
     function formatDailyTaskPct(p) {
@@ -20195,8 +20239,15 @@
       if (dailyTaskPlay.successKind === "speed_step") {
         tgtAcc = formatDailyTaskPct(DAILY_TASK_SPEED_ACC_MIN);
         tgtSpd = formatDailyTaskSecValue(dailyTaskPlay.targetAvgSec);
+      } else if (dailyTaskPlay.successKind === "precision_step") {
+        tgtAcc = formatDailyTaskPct(
+          dailyTaskPlay.targetP != null ? dailyTaskPlay.targetP : DAILY_TASK_PRECISION_ACC_MIN
+        );
+        tgtSpd = formatDailyTaskSecValue(dailyTaskPlay.targetAvgSec);
       } else {
-        tgtAcc = formatDailyTaskPct(DAILY_TASK_SPEED_ACC_MIN);
+        tgtAcc = formatDailyTaskPct(
+          dailyTaskPlay.targetP != null ? dailyTaskPlay.targetP : DAILY_TASK_SPEED_ACC_MIN
+        );
       }
       return { curAcc: curAcc, tgtAcc: tgtAcc, curSpd: curSpd, tgtSpd: tgtSpd };
     }

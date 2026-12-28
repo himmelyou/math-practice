@@ -24,6 +24,53 @@ function modeCellsFromHeatmapPayload(payload) {
   return out;
 }
 
+function cohortMedianSecFromLnQ(lnQ) {
+  if (!lnQ || !Number.isFinite(Number(lnQ.mean))) return null;
+  const sec = Math.exp(Number(lnQ.mean)) / 1000;
+  return Number.isFinite(sec) && sec > 0 ? sec : null;
+}
+
+function cohortRowAt(cohort, levelIndex) {
+  if (!cohort || cohort.ok === false || !Array.isArray(cohort.levels)) return null;
+  const idx = Number(levelIndex);
+  if (!Number.isFinite(idx) || idx < 0) return cohort.levels[0] || null;
+  return cohort.levels[Math.floor(idx)] || null;
+}
+
+function attachCohortMedianToCell(cell, cohort, fallbackIndex) {
+  if (!cell || typeof cell !== "object") return cell;
+  if (cell.cohortMedianSec != null && Number.isFinite(Number(cell.cohortMedianSec)) && Number(cell.cohortMedianSec) > 0) {
+    return cell;
+  }
+  const idx =
+    cell.levelIndex != null && Number.isFinite(Number(cell.levelIndex))
+      ? Number(cell.levelIndex)
+      : fallbackIndex;
+  const row = cohortRowAt(cohort, idx);
+  const sec = cohortMedianSecFromLnQ(row && row.cohortLnTimeCorrect);
+  if (sec == null) return cell;
+  return Object.assign({}, cell, { cohortMedianSec: sec });
+}
+
+function attachCohortMedianToCells(cells, cohort) {
+  return (cells || []).map(function (cell, i) {
+    return attachCohortMedianToCell(cell, cohort, i);
+  });
+}
+
+function attachCohortMedianToModeCells(modeCells, cohorts) {
+  const src = modeCells && typeof modeCells === "object" ? modeCells : {};
+  const by = cohorts && typeof cohorts === "object" ? cohorts : {};
+  const out = {};
+  ["decimal", "perfectSquare", "divisibility", "factorsMultiples", "expandBrackets"].forEach(function (id) {
+    out[id] = attachCohortMedianToCells(src[id] || [], by[id]);
+  });
+  out.factorsMultiplesY0 = src.factorsMultiplesY0
+    ? attachCohortMedianToCell(src.factorsMultiplesY0, by.primeComposite, 0)
+    : null;
+  return out;
+}
+
 const WRONGBOOK_VISIBLE_CAP = 30;
 
 function visibleArithmeticWrongCount(user) {
@@ -121,11 +168,15 @@ function computePracticePlanForUser(opts) {
   const username = String(opts.username || "");
   const user = opts.user || {};
   const runs = Array.isArray(opts.runs) ? opts.runs : [];
-  const cells = Array.isArray(opts.cells) ? opts.cells : [];
-  const modeCells =
+  let cells = Array.isArray(opts.cells) ? opts.cells : [];
+  let modeCells =
     opts.modeCells && typeof opts.modeCells === "object"
       ? opts.modeCells
       : modeCellsFromHeatmapPayload(opts.heatmapPayload || null);
+  if (opts.cohortsByCategory && typeof opts.cohortsByCategory === "object") {
+    cells = attachCohortMedianToCells(cells, opts.cohortsByCategory.arithmetic);
+    modeCells = attachCohortMedianToModeCells(modeCells, opts.cohortsByCategory);
+  }
   const store = opts.store;
   const stored = store && username ? store.get(username) : null;
   const savedPlan = stored && stored.plan && typeof stored.plan === "object" ? stored.plan : null;
@@ -217,6 +268,8 @@ module.exports = {
   Advice,
   arithmeticCellsFromHeatmapPayload,
   modeCellsFromHeatmapPayload,
+  attachCohortMedianToCells,
+  attachCohortMedianToModeCells,
   visibleArithmeticWrongCount,
   levelBestFromRuns,
   computePracticePlanForUser,

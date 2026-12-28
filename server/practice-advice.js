@@ -1,4 +1,7 @@
 /**
+ * 练习建议 v0.75：任务成功线分三阶段。
+ * 热图准<95% 做准度任务本局≥95%；已≥95%且速度未快过中位做速度任务（本局均速≤开单均速且准≥95%）；
+ * 热图速度已快过中位（分位<50）做精准任务：本局准≥97.5% 且本局均速必须快过全人群中位。
  * 练习建议 v0.74：重新开单后回放当天练习局，补进新任务并按新卡目标判过关。
  * 任务入口且尚未翻倍的新过关局，按已存积分再加一次。
  * 练习建议 v0.73：能力年级按热图新绿升级（准≥97.5% 且分位&lt;50）。
@@ -49,7 +52,7 @@
  * v0.35：四则未流畅先占座。v0.34：成功线冻结。
  */
 (function (root) {
-  var RULE_VERSION = "0.74-provisional";
+  var RULE_VERSION = "0.75-provisional";
   /** 旧质数合数局：掌握 50 题 ×5 分，与成就 isPrimeCompositeRunCompleted 同口径 */
   var PRIME_CLEAR_SCORE = 250;
   var Modes = null;
@@ -104,9 +107,9 @@
   var ARITH_TOTAL_LEVEL_COUNT = 20;
   /** 未掌握线：准度低于此为橙 */
   var HEAT_P_ORANGE = 0.95;
-  /** 熟练线：准度达到此且够快才是绿。不是任务及格线。 */
+  /** 熟练线：准度达到此且够快才是绿。也是第三阶段精准任务本局准度目标。 */
   var HEAT_P_YELLOW = 0.975;
-  /** 掌握线，也是任务及格线：准度任务本局目标、速度任务本局准度下限。闯关合格线同此。 */
+  /** 掌握线：准度任务本局目标、速度任务本局准度下限。闯关合格线同此。 */
   var HEAT_P_MASTERED = 0.95;
   /** 绿档补格权重：离此越远越先补；不是任务及格线 */
   var HEAT_P_STABLE = 0.97;
@@ -277,6 +280,15 @@
     if (row.stage === "mastered") return "熟练";
     if (row.stage === "no_data") return "无数据";
     return row.stage;
+  }
+
+  function cohortMedianSecFromCell(cell) {
+    if (!cell) return null;
+    if (cell.cohortMedianSec != null && Number.isFinite(Number(cell.cohortMedianSec))) {
+      var sec = Number(cell.cohortMedianSec);
+      return sec > 0 ? sec : null;
+    }
+    return null;
   }
 
   function avgSecFromCell(cell) {
@@ -630,6 +642,7 @@
           cell && cell.meanLnCorrect != null && Number.isFinite(Number(cell.meanLnCorrect))
             ? Number(cell.meanLnCorrect)
             : null,
+        cohortMedianSec: cohortMedianSecFromCell(cell),
         blocked: blocked,
       };
       attachSampleFields(row, cell, "training", i);
@@ -1184,6 +1197,7 @@
           cell && cell.meanLnCorrect != null && Number.isFinite(Number(cell.meanLnCorrect))
             ? Number(cell.meanLnCorrect)
             : null,
+        cohortMedianSec: cohortMedianSecFromCell(cell),
       };
       attachSampleFields(row, cell, modeId || "training", i);
       row.stageLabel =
@@ -1255,6 +1269,7 @@
         cell && cell.meanLnCorrect != null && Number.isFinite(Number(cell.meanLnCorrect))
           ? Number(cell.meanLnCorrect)
           : null,
+      cohortMedianSec: cohortMedianSecFromCell(cell),
       isPrimeY0: true,
       blocked: priorRaw === "blocked",
     };
@@ -1538,10 +1553,45 @@
     return rows[clampLevel(levelIndex)] || null;
   }
 
+  function heatmapFasterThanMedian(row) {
+    return (
+      row &&
+      row.timePct != null &&
+      Number.isFinite(Number(row.timePct)) &&
+      Number(row.timePct) < FAST_TIME_PCT
+    );
+  }
+
   function successKindForRow(row) {
     if (!row) return "acc_step";
-    if (accAtLeast(row.p, HEAT_P_MASTERED)) return "speed_step";
-    return "acc_step";
+    if (!accAtLeast(row.p, HEAT_P_MASTERED)) return "acc_step";
+    if (heatmapFasterThanMedian(row) && cohortMedianSecFromCell(row) != null) {
+      return "precision_step";
+    }
+    return "speed_step";
+  }
+
+  function applySuccessTargets(row, kind) {
+    if (kind === "precision_step") {
+      return {
+        targetP: HEAT_P_YELLOW,
+        targetTimePct: FAST_TIME_PCT,
+        targetAvgSec: cohortMedianSecFromCell(row),
+      };
+    }
+    if (kind === "speed_step") {
+      var spdT = applySpeedTargets(row);
+      return {
+        targetP: null,
+        targetTimePct: spdT.targetTimePct,
+        targetAvgSec: spdT.targetAvgSec,
+      };
+    }
+    return {
+      targetP: HEAT_P_MASTERED,
+      targetTimePct: null,
+      targetAvgSec: null,
+    };
   }
 
   function applySpeedTargets(row) {
@@ -1566,17 +1616,10 @@
 
   function makeTrainingTask(plan, row) {
     var kind = successKindForRow(row);
-    var targetP = null;
-    var targetTimePct = null;
-    var targetAvgSec = null;
-    if (kind !== "speed_step") {
-      targetP = HEAT_P_MASTERED;
-    }
-    if (kind === "speed_step") {
-      var spdT = applySpeedTargets(row);
-      targetTimePct = spdT.targetTimePct;
-      targetAvgSec = spdT.targetAvgSec;
-    }
+    var goals = applySuccessTargets(row, kind);
+    var targetP = goals.targetP;
+    var targetTimePct = goals.targetTimePct;
+    var targetAvgSec = goals.targetAvgSec;
     var title = "训练 " + row.levelLabel;
     var detail =
       (row.priorLabel || "") +
@@ -2348,15 +2391,12 @@
     var isGap = seed.kind === "mode_gap";
     var isOpen = seed.kind === "mode_open" || isGap;
     var kind = isOpen ? "open_activate" : successKindForRow(row);
-    var targetP = null;
-    var targetTimePct = null;
-    var targetAvgSec = null;
-    if (!isOpen && kind !== "speed_step") targetP = HEAT_P_MASTERED;
-    if (!isOpen && kind === "speed_step") {
-      var spdT = applySpeedTargets(row);
-      targetTimePct = spdT.targetTimePct;
-      targetAvgSec = spdT.targetAvgSec;
-    }
+    var goals = isOpen
+      ? { targetP: null, targetTimePct: null, targetAvgSec: null }
+      : applySuccessTargets(row, kind);
+    var targetP = goals.targetP;
+    var targetTimePct = goals.targetTimePct;
+    var targetAvgSec = goals.targetAvgSec;
     var openTag = isGap ? "（补空洞）" : isOpen ? "（开新关）" : "";
     var title = isPrimeY0
       ? "质数合数 Y0" + openTag
@@ -2648,6 +2688,11 @@
       if (task.targetAvgSec == null || stats.avgSec == null) return false;
       if (!accAtLeast(stats.p, HEAT_P_MASTERED)) return false;
       return Number(stats.avgSec) <= Number(task.targetAvgSec) + 1e-9;
+    }
+    if (task.successKind === "precision_step") {
+      if (task.targetAvgSec == null || stats.avgSec == null) return false;
+      if (!accAtLeast(stats.p, task.targetP != null ? task.targetP : HEAT_P_YELLOW)) return false;
+      return Number(stats.avgSec) < Number(task.targetAvgSec) - 1e-9;
     }
     if (stats.p == null) return false;
     return accAtLeast(stats.p, task.targetP != null ? task.targetP : HEAT_P_MASTERED);
@@ -3141,9 +3186,19 @@
         (tp != null ? "（对照 timePct→" + tp + "）" : "")
       );
     }
+    if (task.successKind === "precision_step") {
+      var pSec = roundSec(task.targetAvgSec);
+      var pNeed = task.targetP != null ? task.targetP : HEAT_P_YELLOW;
+      return (
+        "成功：本局准度 ≥ " +
+        pctText(pNeed) +
+        "，且本局均速快过全人群中位" +
+        (pSec != null ? "（<" + pSec + "s）" : "")
+      );
+    }
     return (
       "成功：本局准度 ≥ " +
-      pctText(HEAT_P_MASTERED) +
+      pctText(task.targetP != null ? task.targetP : HEAT_P_MASTERED) +
       "（不是整格热图）"
     );
   }
@@ -3183,7 +3238,17 @@
       var sec = roundSec(task.targetAvgSec);
       return "达到均速" + (sec != null ? "（≤" + sec + "s）" : "") + "，且准≥" + pctText(HEAT_P_MASTERED);
     }
-    return "本局准度 ≥" + pctText(HEAT_P_MASTERED) + " 即成功";
+    if (task.successKind === "precision_step") {
+      var pSec = roundSec(task.targetAvgSec);
+      var pNeed = task.targetP != null ? task.targetP : HEAT_P_YELLOW;
+      return (
+        "本局准度 ≥" +
+        pctText(pNeed) +
+        "，且均速快过全人群中位" +
+        (pSec != null ? "（<" + pSec + "s）" : "")
+      );
+    }
+    return "本局准度 ≥" + pctText(task.targetP != null ? task.targetP : HEAT_P_MASTERED) + " 即成功";
   }
 
   function statusLabel(st) {
@@ -3220,7 +3285,14 @@
         ? "均速≤" + sec + "s 且准≥" + pctText(HEAT_P_MASTERED)
         : "均速↓ 且准≥" + pctText(HEAT_P_MASTERED);
     }
-    return "准≥" + pctText(HEAT_P_MASTERED);
+    if (t.successKind === "precision_step") {
+      var pSec = roundSec(t.targetAvgSec);
+      var pNeed = t.targetP != null ? t.targetP : HEAT_P_YELLOW;
+      return pSec != null
+        ? "均速<" + pSec + "s 且准≥" + pctText(pNeed)
+        : "快过中位 且准≥" + pctText(pNeed);
+    }
+    return "准≥" + pctText(t.targetP != null ? t.targetP : HEAT_P_MASTERED);
   }
 
   function tileProgress(t) {
@@ -3436,7 +3508,9 @@
       "Q3 绿档底板暂定连续 " + FLOOR_MIN + " 档；热图新绿=准≥97.5% 且 timePct<" + FAST_TIME_PCT,
       "Q5 闯关合格线：历史最高与热图连续准≥95%顶取 max（不计分位）；目标 Ln 须通过 Ln。无历史且 L1 不够 95% 时目标仍是 L1。不因热图变差把目标降到低于历史",
       "Q6 已废：准度任务本局≥" + Math.round(HEAT_P_MASTERED * 100) + "% 即成功，不再小步、不准写出低于 95% 的目标",
-      "Q7 速度任务：本局均速 ≤ 基线 ×" + SPEED_RATIO + "（对照 timePct−" + SPEED_TIME_PCT_STEP + "），且本局准度≥" + Math.round(HEAT_P_MASTERED * 100) + "%。训练成功按本局判，不再多局平均",
+      "Q7 三阶段：热图准<95% 本局准≥95%；已≥95%且分位未<50 则本局均速 ≤ 基线 ×" +
+        SPEED_RATIO +
+        " 且准≥95%；热图分位已<50 则本局准≥97.5% 且均速必须快过全人群中位。训练成功按本局判，不再多局平均",
       "Q8/Q9 已废：不靠失败次数结案；未达可无限再试，换项靠次日整单重算",
       "Q10 一条队列：未完成最多 " +
         INCOMPLETE_SIZE +
@@ -3753,6 +3827,8 @@
     FLOOR_MIN: FLOOR_MIN,
     FAST_TIME_PCT: FAST_TIME_PCT,
     HEAT_PCT_PLUS1: HEAT_PCT_PLUS1,
+    HEAT_P_YELLOW: HEAT_P_YELLOW,
+    HEAT_P_MASTERED: HEAT_P_MASTERED,
     ACC_STEP: ACC_STEP,
     SPEED_RATIO: SPEED_RATIO,
     FAIL_GAMES_PER_DAY: FAIL_GAMES_PER_DAY,

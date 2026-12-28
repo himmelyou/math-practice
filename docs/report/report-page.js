@@ -3236,6 +3236,7 @@
   }
 
   var DAILY_TASK_SPEED_ACC_MIN = 0.95;
+  var DAILY_TASK_PRECISION_ACC_MIN = 0.975;
 
   function formatDailyTaskPct(p) {
     if (p == null || !Number.isFinite(Number(p))) return '';
@@ -3295,7 +3296,15 @@
       if (sec != null) return '均速≤' + sec + 's 且准≥' + acc;
       return acc ? '均速↓ 且准≥' + acc : '均速↓';
     }
-    var pTxt = formatDailyTaskPct(DAILY_TASK_SPEED_ACC_MIN);
+    if (step.successKind === 'precision_step') {
+      var pSec = formatDailyTaskSec(step.targetAvgSec);
+      var pAcc = formatDailyTaskPct(
+        step.targetP != null ? step.targetP : DAILY_TASK_PRECISION_ACC_MIN
+      );
+      if (pSec != null) return '均速<' + pSec + 's 且准≥' + pAcc;
+      return pAcc ? '快过中位 且准≥' + pAcc : '快过中位';
+    }
+    var pTxt = formatDailyTaskPct(step.targetP != null ? step.targetP : DAILY_TASK_SPEED_ACC_MIN);
     return pTxt ? '准≥' + pTxt : '准度↑';
   }
 
