@@ -1,7 +1,13 @@
 /**
+ * 练习建议 v0.74：重新开单后回放当天练习局，补进新任务并按新卡目标判过关。
+ * 任务入口且尚未翻倍的新过关局，按已存积分再加一次。
+ * 练习建议 v0.73：能力年级按热图新绿升级（准≥97.5% 且分位&lt;50）。
+ * 刷热图与任务一样先黄橙再绿补；黄橙洞分带 rem。
+ * 练习建议 v0.72：任务成功线回到 95%。热图准<95% 做准度任务，已≥95% 做速度任务。
+ * 超前只排黄关；超前橙关不进队。能力年级升高后，原超前关按校内洞排。
+ * 练习建议 v0.71：任务洞池恢复混排。黄格与橙格同一池，按洞分比；绿补仍单独靠后。
  * 练习建议 v0.70：热图九宫格。准 95%/97.5%，速分位 50/84。
- * 橙=未掌握，黄=掌握但不熟练（黄洞），绿=熟练（绿补）。旧「黄橙洞」只保留黄洞。
- * 未掌握排在黄洞前。缺速度分位按 mean+0.5σ（约 69）。
+ * 橙=未掌握，黄=掌握但不熟练，绿=熟练（绿补）。缺速度分位按 mean+0.5σ（约 69）。
  * 练习建议 v0.69：黄橙洞分分位改为 ×1，与绿补对齐。
  * 洞分 (13−rem)×100+(100−准%)×5+分位×1；绿补仍无 rem。
  * v0.68：绿补去掉 rem；准度×5、分位×1、薄项×5（上限 20）。
@@ -43,7 +49,7 @@
  * v0.35：四则未流畅先占座。v0.34：成功线冻结。
  */
 (function (root) {
-  var RULE_VERSION = "0.70-provisional";
+  var RULE_VERSION = "0.74-provisional";
   /** 旧质数合数局：掌握 50 题 ×5 分，与成就 isPrimeCompositeRunCompleted 同口径 */
   var PRIME_CLEAR_SCORE = 250;
   var Modes = null;
@@ -98,16 +104,16 @@
   var ARITH_TOTAL_LEVEL_COUNT = 20;
   /** 未掌握线：准度低于此为橙 */
   var HEAT_P_ORANGE = 0.95;
-  /** 熟练线：准度达到此且够快才是绿。准度任务本局目标同此。 */
+  /** 熟练线：准度达到此且够快才是绿。不是任务及格线。 */
   var HEAT_P_YELLOW = 0.975;
-  /** 速度任务本局准度下限；闯关合格线仍用 95% */
+  /** 掌握线，也是任务及格线：准度任务本局目标、速度任务本局准度下限。闯关合格线同此。 */
   var HEAT_P_MASTERED = 0.95;
   /** 绿档补格权重：离此越远越先补；不是任务及格线 */
   var HEAT_P_STABLE = 0.97;
   /** 缺速度时的分位，均值 +0.5σ */
   var MISSING_SPEED_TIME_PCT = 69;
   var AHEAD_MASTERED_N = 80;
-  /** Q3：绿快底板连续档数 */
+  /** Q3：绿档底板连续档数（热图新绿） */
   var FLOOR_MIN = 4;
   /** 热图速分门槛：≥此为黄族（中位）；与 heatmap HEAT_PCT_MEAN 相同 */
   var FAST_TIME_PCT = 50;
@@ -514,7 +520,7 @@
     return rem * HOLE_REM_WEIGHT + (100 - pPct) * HOLE_ACC_WEIGHT + tp * HOLE_SPEED_WEIGHT;
   }
 
-  /** 已学流畅档：准度 / 分位，再加有效局数薄项。越大越该补进未完成。v0.68 起不含 rem。 */
+  /** 已学热图绿：准度 / 分位，再加有效局数薄项。越大越该补进未完成。v0.68 起不含 rem。 */
   function fillerScore(row) {
     if (!row || !inSchoolPrior(row.prior)) return -1;
     if (row.stage === "no_data" || row.stage === "weak" || row.stage === "shaky") return -1;
@@ -553,16 +559,6 @@
     return !!(row && !isUnmasteredRow(row) && (row.band === "yellow" || row.stage === "shaky"));
   }
 
-  function splitPracticeRows(rows) {
-    var unmastered = [];
-    var yellow = [];
-    (rows || []).forEach(function (r) {
-      if (isUnmasteredRow(r)) unmastered.push(r);
-      else if (isYellowHoleRow(r)) yellow.push(r);
-    });
-    return { unmastered: unmastered, yellow: yellow };
-  }
-
   function sortRowsByCap(rows, levelBestIndex) {
     var list = rows || [];
     if (
@@ -586,17 +582,14 @@
     return sortHolesWorstFirst(atOrBefore).concat(sortHolesWorstFirst(after));
   }
 
-  /** 未掌握先于黄洞。未通关时各档内部仍先 ≤闯关顶。 */
+  /** 黄格与橙格同一洞池，按洞分比。未通关时仍先 ≤闯关顶。 */
   function orderPracticeRows(rows, levelBestIndex) {
-    var parts = splitPracticeRows(rows);
-    return sortRowsByCap(parts.unmastered, levelBestIndex).concat(
-      sortRowsByCap(parts.yellow, levelBestIndex)
-    );
+    return sortRowsByCap(rows, levelBestIndex);
   }
 
   /**
-   * 未通关摸底：四则先未掌握、再黄洞；各档先 ≤闯关顶。
-   * 无纪录 / 已通关传 null → 各档纯洞分。
+   * 未通关摸底：四则黄格与橙格同一洞池；先 ≤闯关顶，再顶后。
+   * 无纪录 / 已通关传 null → 纯洞分。
    */
   function sortArithSchoolHoles(rows, levelBestIndex) {
     return orderPracticeRows(rows, levelBestIndex);
@@ -1066,7 +1059,7 @@
       schoolHoles: rows.filter(function (r) {
         return !r.blocked && inSchoolPrior(r.prior) && (r.stage === "weak" || r.stage === "shaky");
       }),
-      /** 超前且已有数据的黄橙（准度或速度）；校内已激活均流畅后进五格（见 uniqueSeeds） */
+      /** 超前且已有数据的黄关；校内已激活均已掌握后进五格（见 uniqueSeeds） */
       aheadHoles: rows.filter(function (r) {
         return aheadHoleEligible(r);
       }),
@@ -1086,16 +1079,14 @@
   }
 
   /**
-   * 超前洞：已有数据的黄橙（准度不够或速度不够同一套）。空关不开。
-   * 是否进队还要校内已激活均流畅（未过慢），见 canScheduleAheadHoles。
+   * 超前洞：已有数据的黄关。空关不开。超前橙关不进队。
+   * 是否进队还要校内已激活均已掌握（未过慢），见 canScheduleAheadHoles。
    */
   function aheadHoleEligible(row) {
     if (!row || row.blocked || row.prior !== "ahead") return false;
     if (row.p == null || !Number.isFinite(Number(row.p))) return false;
-    if (isYellowHoleRow(row)) return true;
-    /** 超前未掌握：准度已到 95% 但过慢可以练；准度不够先自学 */
-    if (isUnmasteredRow(row) && accAtLeast(row.p, HEAT_P_MASTERED)) return true;
-    return false;
+    /** 超前只排黄关。橙关不进队；能力年级升高后该关不再是超前，改按校内洞。 */
+    return isYellowHoleRow(row);
   }
 
   /**
@@ -1157,7 +1148,7 @@
     return Math.min(INCOMPLETE_SIZE, Math.max(0, floor));
   }
 
-  /** 校内已激活均流畅（未过慢）时，可把符合条件的超前黄橙进队。 */
+  /** 校内已激活均已掌握（未过慢）时，可把符合条件的超前黄关进队。 */
   function canScheduleAheadHoles(rows) {
     return schoolActivatedReady(rows || []);
   }
@@ -1459,7 +1450,7 @@
   }
 
   /**
-   * 已学/同步里已激活的关全部流畅：准≥95% 且未过慢（与模式梯子 / 概览 fluent 同口径）。
+   * 已学/同步里已激活的关全部已掌握：准≥95% 且未过慢（与模式梯子 / 概览 fluent 同口径）。
    * 偏慢黄档（timePct≥50 但仍未过慢）不挡开新关。无已激活时视为可开第一档。
    */
   function schoolActivatedReady(rows) {
@@ -1487,7 +1478,7 @@
 
   /**
    * 补空洞：同梯子更高关已有热图数据，更低关仍无数据 → 取关号最小的空档。
-   * 只认已学/同步（v0.63）；超前空档不补。不要求校内已激活均流畅（可压在黄橙前）。
+   * 只认已学/同步（v0.63）；超前空档不补。不要求校内已激活均已掌握（可压在黄格与橙格前）。
    * 全空或无更高校内数据 → null。
    */
   function nextGapFillRow(rows) {
@@ -1549,7 +1540,7 @@
 
   function successKindForRow(row) {
     if (!row) return "acc_step";
-    if (accAtLeast(row.p, HEAT_P_YELLOW)) return "speed_step";
+    if (accAtLeast(row.p, HEAT_P_MASTERED)) return "speed_step";
     return "acc_step";
   }
 
@@ -1579,7 +1570,7 @@
     var targetTimePct = null;
     var targetAvgSec = null;
     if (kind !== "speed_step") {
-      targetP = HEAT_P_YELLOW;
+      targetP = HEAT_P_MASTERED;
     }
     if (kind === "speed_step") {
       var spdT = applySpeedTargets(row);
@@ -1690,7 +1681,7 @@
         formatAdviceClock(scan.recordSec) +
         "（≤" +
         Math.round(SCAN_CLEAR_IMPROVE * 100) +
-        "% 且 L1–L16 无黄橙才排）。从 L1 开须全通，不要求本局破纪录";
+        "% 且 L1–L16 全绿才排）。从 L1 开须全通，不要求本局破纪录";
     } else {
       task.title = "闯关扫描，须过 " + scan.levelLabel;
       task.detail = "从 L1 开，须通过 " + scan.levelLabel + "（打完该关，不是摸到）；更早出局不算成功";
@@ -1894,7 +1885,7 @@
       }
     }
     var needScan = scanIsNeeded(ctx);
-    /** 未通关且 L1～原纪录全绿快：闯关提到错题后、训练前。 */
+    /** 未通关且 L1～原纪录全绿：闯关提到错题后、训练前。 */
     var elevateScan = needScan && !isRetryClearScan(ctx) && !!ctx.scanElevate;
 
     if (heatmapIsEmpty(ctx.rows)) {
@@ -2128,7 +2119,7 @@
 
   /**
    * 未通关摸底闯关位置（开单/日切/重新开单时）：
-   * - L1～原纪录全绿快：提到错题之后、训练之前；
+   * - L1～原纪录全绿：提到错题之后、训练之前；
    * - 否则插在绿补之前（v0.58；有空格才上）。
    * 冲榜不走这条。
    */
@@ -2156,7 +2147,7 @@
   }
 
   /**
-   * 冲榜闯关落位：v0.57 起进队已要求 L1–L16 无黄橙，故通常队头；
+   * 冲榜闯关落位：v0.57 起进队已要求 L1–L16 全绿，故通常队头；
    * 若仍有超前等洞，则第二格。
    */
   function placeRetryScanSecond(next, ctx) {
@@ -2360,7 +2351,7 @@
     var targetP = null;
     var targetTimePct = null;
     var targetAvgSec = null;
-    if (!isOpen && kind !== "speed_step") targetP = HEAT_P_YELLOW;
+    if (!isOpen && kind !== "speed_step") targetP = HEAT_P_MASTERED;
     if (!isOpen && kind === "speed_step") {
       var spdT = applySpeedTargets(row);
       targetTimePct = spdT.targetTimePct;
@@ -2659,7 +2650,7 @@
       return Number(stats.avgSec) <= Number(task.targetAvgSec) + 1e-9;
     }
     if (stats.p == null) return false;
-    return accAtLeast(stats.p, task.targetP != null ? task.targetP : HEAT_P_YELLOW);
+    return accAtLeast(stats.p, task.targetP != null ? task.targetP : HEAT_P_MASTERED);
   }
 
   /** Q8/Q9 已废：当日无限再试；不适合练的关靠次日整单重算换掉。 */
@@ -2693,6 +2684,69 @@
       return true;
     }
     return false;
+  }
+
+  /**
+   * 重新开单后：把当天已打的局补进新未完成卡。
+   * 对不上新卡的局跳过，不按跑偏处理。今日已留牌的关不再重判。
+   */
+  function replayTodayRuns(plan, ctx, runs, nowTs, lastFollow) {
+    var day = chinaDateKeyFromTs(nowTs);
+    var hits = [];
+    if (!day || !plan) return hits;
+    var todayRuns = (runs || [])
+      .filter(isPlayRun)
+      .filter(function (r) {
+        return chinaDateKeyFromTs(runTs(r)) === day;
+      })
+      .slice()
+      .sort(function (a, b) {
+        return runTs(a) - runTs(b);
+      });
+    todayRuns.forEach(function (run) {
+      var matched = findMatchingOpenTask(plan, run);
+      if (!matched) return;
+      var outcome = applyFollow(matched, run);
+      var label = matched.title || matched.levelLabel;
+      var fromTaskBtn = isTaskModeRun(run);
+      var ts = runTs(run);
+      if (outcome === "success") {
+        pushEvent(
+          plan,
+          "follow",
+          (fromTaskBtn ? "" : "碰巧完成：") + label + (fromTaskBtn ? " 成功（重开回放）" : "（重开回放）"),
+          ts
+        );
+        if (lastFollow) {
+          lastFollow.kind = fromTaskBtn ? "success" : "lucky";
+          lastFollow.taskId = matched.id || "";
+        }
+        closeTask(plan, matched, "success", "success", ts);
+        replan(plan, ctx, matched, "success", ts);
+        hits.push({
+          ts: ts,
+          mode: normalizeRunMode(run.mode),
+          fromTaskBtn: fromTaskBtn,
+          taskId: matched.id || "",
+        });
+      } else if (outcome) {
+        pushEvent(plan, "follow", label + " 失败（" + outcome + "）（重开回放）", ts);
+        if (lastFollow) {
+          lastFollow.kind = "fail";
+          lastFollow.taskId = matched.id || "";
+          lastFollow.reason = outcome;
+        }
+        closeTask(plan, matched, "fail", outcome, ts);
+        replan(plan, ctx, matched, "fail", ts);
+      } else {
+        pushEvent(plan, "follow", label + " 未达（重开回放）", ts);
+        if (lastFollow) {
+          lastFollow.kind = "pending";
+          lastFollow.taskId = matched.id || "";
+        }
+      }
+    });
+    return hits;
   }
 
   function applyFollow(task, run) {
@@ -2881,20 +2935,21 @@
     var plan;
     var rebuilt = false;
     var lastFollow = { kind: "none" };
+    var replaySuccesses = [];
     if (flags.snapshot) {
       if (!saved || (username && saved.username && saved.username !== username)) {
-        return { plan: emptySnapshotPlan(username), rebuilt: false, lastFollow: lastFollow };
+        return { plan: emptySnapshotPlan(username), rebuilt: false, lastFollow: lastFollow, replaySuccesses: replaySuccesses };
       }
       plan = cloneJson(saved);
       if (!Array.isArray(plan.tasks)) plan.tasks = [];
       if (!Array.isArray(plan.history)) plan.history = [];
-      return { plan: plan, rebuilt: false, lastFollow: lastFollow };
+      return { plan: plan, rebuilt: false, lastFollow: lastFollow, replaySuccesses: replaySuccesses };
     }
     if (!saved || (username && saved.username && saved.username !== username)) {
       plan = issuePlan(ctx, nowTs, username);
       plan.refreshedAt = nowTs;
       rebuilt = true;
-      return { plan: plan, rebuilt: rebuilt, lastFollow: lastFollow };
+      return { plan: plan, rebuilt: rebuilt, lastFollow: lastFollow, replaySuccesses: replaySuccesses };
     }
     plan = cloneJson(saved);
     if (!Array.isArray(plan.tasks)) plan.tasks = [];
@@ -2957,6 +3012,7 @@
     if (flags.resetIncomplete) {
       plan.ruleVersion = RULE_VERSION;
       reissueIncomplete(plan, ctx, nowTs, "重新开单：重算未完成（冷却窗保留）", false);
+      replaySuccesses = replayTodayRuns(plan, ctx, runs, nowTs, lastFollow);
       stampDailyIssued(plan, nowTs);
       rebuilt = true;
     } else if (needsDailyIssue(plan, nowTs)) {
@@ -2973,7 +3029,7 @@
     }
     activateFirst(plan.tasks);
     plan.refreshedAt = nowTs;
-    return { plan: plan, rebuilt: rebuilt, lastFollow: lastFollow };
+    return { plan: plan, rebuilt: rebuilt, lastFollow: lastFollow, replaySuccesses: replaySuccesses };
   }
 
   function planRefreshedToday(plan, nowTs) {
@@ -3087,7 +3143,7 @@
     }
     return (
       "成功：本局准度 ≥ " +
-      pctText(HEAT_P_YELLOW) +
+      pctText(HEAT_P_MASTERED) +
       "（不是整格热图）"
     );
   }
@@ -3125,9 +3181,9 @@
     }
     if (task.successKind === "speed_step") {
       var sec = roundSec(task.targetAvgSec);
-      return "达到均速" + (sec != null ? "（≤" + sec + "s）" : "") + "，且准≥" + pctText(HEAT_P_YELLOW);
+      return "达到均速" + (sec != null ? "（≤" + sec + "s）" : "") + "，且准≥" + pctText(HEAT_P_MASTERED);
     }
-    return "本局准度 ≥" + pctText(HEAT_P_YELLOW) + " 即成功";
+    return "本局准度 ≥" + pctText(HEAT_P_MASTERED) + " 即成功";
   }
 
   function statusLabel(st) {
@@ -3161,10 +3217,10 @@
     if (t.successKind === "speed_step") {
       var sec = roundSec(t.targetAvgSec);
       return sec != null
-        ? "均速≤" + sec + "s 且准≥" + pctText(HEAT_P_YELLOW)
-        : "均速↓ 且准≥" + pctText(HEAT_P_YELLOW);
+        ? "均速≤" + sec + "s 且准≥" + pctText(HEAT_P_MASTERED)
+        : "均速↓ 且准≥" + pctText(HEAT_P_MASTERED);
     }
-    return "准≥" + pctText(HEAT_P_YELLOW);
+    return "准≥" + pctText(HEAT_P_MASTERED);
   }
 
   function tileProgress(t) {
@@ -3287,7 +3343,7 @@
     var scanElevate =
       opts.hasClearedLevel !== true && foundationGreenThroughBest(rows, levelBestIndex);
     var scan = resolveScanTarget(rows, opts);
-    /** 冲榜：预估≤纪录85%，且公开档 L1–L16 无黄橙（v0.57）。 */
+    /** 冲榜：预估≤纪录85%，且公开档 L1–L16 全绿（v0.57）。 */
     if (
       opts.hasClearedLevel === true &&
       retry &&
@@ -3376,11 +3432,11 @@
     var reasons = [];
     var unresolved = [
       "Q1 超前「会了」暂定 n≥" + AHEAD_MASTERED_N,
-      "Q2 已学/同步黄橙永远压过超前；校内已激活均流畅（未过慢）后，超前里已有数据的黄橙（准度或速度）可进五格",
-      "Q3 绿快底板暂定连续 " + FLOOR_MIN + " 档且 timePct<" + FAST_TIME_PCT,
+      "Q2 已学/同步黄格与橙格永远压过超前；校内已激活均已掌握（未过慢）后，超前里已有数据的黄关可进五格；超前橙关不进队",
+      "Q3 绿档底板暂定连续 " + FLOOR_MIN + " 档；热图新绿=准≥97.5% 且 timePct<" + FAST_TIME_PCT,
       "Q5 闯关合格线：历史最高与热图连续准≥95%顶取 max（不计分位）；目标 Ln 须通过 Ln。无历史且 L1 不够 95% 时目标仍是 L1。不因热图变差把目标降到低于历史",
-      "Q6 已废：准度任务本局≥" + Math.round(HEAT_P_YELLOW * 100) + "% 即成功，不再小步、不准写出低于 95% 的目标",
-      "Q7 速度任务：本局均速 ≤ 基线 ×" + SPEED_RATIO + "（对照 timePct−" + SPEED_TIME_PCT_STEP + "），且本局准度≥" + Math.round(HEAT_P_YELLOW * 100) + "%。训练成功按本局判，不再多局平均",
+      "Q6 已废：准度任务本局≥" + Math.round(HEAT_P_MASTERED * 100) + "% 即成功，不再小步、不准写出低于 95% 的目标",
+      "Q7 速度任务：本局均速 ≤ 基线 ×" + SPEED_RATIO + "（对照 timePct−" + SPEED_TIME_PCT_STEP + "），且本局准度≥" + Math.round(HEAT_P_MASTERED * 100) + "%。训练成功按本局判，不再多局平均",
       "Q8/Q9 已废：不靠失败次数结案；未达可无限再试，换项靠次日整单重算",
       "Q10 一条队列：未完成最多 " +
         INCOMPLETE_SIZE +
@@ -3388,7 +3444,7 @@
         FILLER_ACC_WEIGHT +
         "+分位×" +
         FILLER_SPEED_WEIGHT +
-        "+薄项补已学流畅",
+        "+薄项补已学热图绿",
       "Q18 日配额：中国日历日「今日结案(成功+失败)+未完成」≤" +
         DAILY_TASK_QUOTA +
         "；结案当日留牌不补新。次日进每日任务或管理页刷新：先清积压再整单重开（一天一次）。无补空格",
@@ -3412,26 +3468,26 @@
         HEAT_PCT_PLUS1 +
         "；黄=掌握但不熟练，准<97.5%或timePct≥" +
         FAST_TIME_PCT +
-        "；绿=熟练。任务黄洞只收黄格，未掌握先于黄洞。洞分=(13−rem)×" +
+        "；绿=熟练。任务洞池收黄格与橙格，同一池按洞分排。洞分=(13−rem)×" +
         HOLE_REM_WEIGHT +
         "+(100−准%)×" +
         HOLE_ACC_WEIGHT +
         "+分位×" +
         HOLE_SPEED_WEIGHT +
         "（v0.69；rem=同步年级+难度/10；准×5 分位×1）",
-      "Q14 已激活校内均已掌握（准≥95%且未过慢）才开一档已学/同步空关；黄档不挡开新。其后可排超前黄洞，以及准度已到 95% 的超前未掌握；准度不够的超前未掌握不进队。空关不开。v0.61：补空洞压在未掌握和黄洞前。v0.62：四则硬留未掌握/未全绿只数已学·同步。冲榜须 L1–L16 全绿。",
+      "Q14 已激活校内均已掌握（准≥95%且未过慢）才开一档已学/同步空关；黄档不挡开新。其后只排超前黄关；超前橙关不进队。能力年级升高后，原超前关按校内洞排。空关不开。v0.61：补空洞压在黄格与橙格洞池前。v0.62：四则硬留未掌握/未全绿只数已学·同步。冲榜须 L1–L16 全绿。",
       "Q15 已通关（平台型与底板型相同）：热图预估全通≤纪录×" +
         SCAN_CLEAR_IMPROVE +
-        " 且 L1–L16 无黄橙才再排冲榜闯关（每关10题均速×" +
+        " 且 L1–L16 全绿才再排冲榜闯关（每关10题均速×" +
         SCAN_CLEAR_OVERHEAD +
         "；v0.57）；不走摸底绿补前插",
-      "Q16 未完成 1～5 对上就跟局（记尝试/成功），不限队头；点任务按钮和首页碰巧同一套。训练成功按本局准度/均速对照目标。非任务入口当场成功称碰巧完成。放弃局整局不算。任务局不重算五格；名单外跑偏：未完成整份保留（成功线冻结），不补空。规则升级不拆队、不改成功线；日切/重新开单才丢掉未完成进度"
+        "Q16 未完成 1～5 对上就跟局（记尝试/成功），不限队头；点任务按钮和首页碰巧同一套。训练成功按本局准度/均速对照目标。非任务入口当场成功称碰巧完成。放弃局整局不算。任务局不重算五格；名单外跑偏：未完成整份保留（成功线冻结），不补空。规则升级不拆队、不改成功线；日切/重新开单才丢掉未完成进度。重新开单后回放当天练习局，补进新卡并按新目标判过关"
     ];
     reasons.push(
       reason(
         "R-profile",
         ctx.profile.id,
-        ctx.profile.label + "；绿快底板 " + ctx.profile.floorLabel + "（" + ctx.profile.floor + " 档）",
+        ctx.profile.label + "；绿档底板 " + ctx.profile.floorLabel + "（" + ctx.profile.floor + " 档）",
         "Q3 暂定"
       )
     );
@@ -3445,7 +3501,7 @@
               formatAdviceClock(ctx.scan.estimateSec) +
               " / 纪录 " +
               formatAdviceClock(ctx.scan.recordSec),
-            "Q15/v0.57：须估时≤85%且L1–L16无黄橙；通常队头"
+            "Q15/v0.57：须估时≤85%且L1–L16全绿；通常队头"
           )
         );
       } else {
@@ -3531,7 +3587,7 @@
         reason(
           "R-open-new",
           "school_fluent_open",
-          "校内已激活均流畅（未过慢），安排开新关 " + (openRow ? openRow.levelLabel : ""),
+          "校内已激活均已掌握（未过慢），安排开新关 " + (openRow ? openRow.levelLabel : ""),
           "Q14：与模式梯子同口径；超前无数据仍不开；闯关留下数据即当老关"
         )
       );
@@ -3542,11 +3598,11 @@
         reason(
           "R-ahead-hole",
           "school_fluent_ahead_hole",
-          "校内已激活均流畅（未过慢），超前黄橙可进队 " +
+          "校内已激活均已掌握（未过慢），超前黄关可进队 " +
             (aheadHole
               ? aheadHole.levelLabel + " · " + aheadHole.stageLabel + " 准" + aheadHole.pPct
               : ""),
-          "Q14：超前有数据的黄橙在校内流畅后可练；空关不开；不抬档案年级"
+          "Q14：超前有数据的黄关在校内已掌握后可练；超前橙关不进队；空关不开；不抬档案年级"
         )
       );
     }
@@ -3556,7 +3612,7 @@
         "hybrid_task_list",
         "一条队列：未完成最多 " +
           INCOMPLETE_SIZE +
-          " 条且不重复（补空洞→黄橙；未通关四则黄橙先≤闯关顶；闯关绿补前插/全绿快提权；准度一位小数%）。同 key 默认隔 " +
+          " 条且不重复（补空洞→黄格与橙格；未通关四则黄格与橙格先≤闯关顶；闯关绿补前插/全绿提权；准度一位小数%）。同 key 默认隔 " +
           SAME_TASK_GAP +
           " 条；冷却窗最多 " +
           COMPLETED_MAX +
@@ -3614,6 +3670,7 @@
       profile: ctx.profile,
       scanTarget: ctx.scan,
       lastFollow: sync.lastFollow || { kind: "none" },
+      replaySuccesses: sync.replaySuccesses || [],
       queue: queue,
       completed: doneTasks(plan),
       plan: plan,

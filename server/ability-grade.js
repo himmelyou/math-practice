@@ -1,12 +1,13 @@
 /**
  * 能力年级：任务 prior 用能力年级；真实年级为地板。
- * 绿快 = 准≥95% 且 timePct&lt;50（越大越慢）；进度外不参与。
- * 升 G→G+1：syncGrade≤G 全绿快，且配置存在 syncGrade=G+1。
+ * 新绿 = 已激活，且准≥97.5%、timePct&lt;50（越大越慢）。缺速度按分位 69，不算绿。
+ * 进度外不参与。升 G→G+1：syncGrade≤G 全绿，且配置存在 syncGrade=G+1。
  */
 const Curriculum = require("../docs/shared/curriculum-settings");
 
-var HEAT_P_YELLOW = 0.95;
+var HEAT_P_YELLOW = 0.975;
 var FAST_TIME_PCT = 50;
+var MISSING_SPEED_TIME_PCT = 69;
 var GRADE_MAX = 13;
 
 function clampGrade(g) {
@@ -25,11 +26,14 @@ function roundAccP01(p) {
 }
 
 function isGreenFast(cell) {
-  if (!cell || !(Number(cell.n) > 0)) return false;
+  if (!cell || cell.active !== true) return false;
   var pR = roundAccP01(cell.p);
   if (pR == null || pR < HEAT_P_YELLOW) return false;
-  var tp = cell.timePct != null && Number.isFinite(Number(cell.timePct)) ? Number(cell.timePct) : null;
-  if (tp == null || tp >= FAST_TIME_PCT) return false;
+  var tp =
+    cell.timePct != null && Number.isFinite(Number(cell.timePct))
+      ? Number(cell.timePct)
+      : MISSING_SPEED_TIME_PCT;
+  if (tp >= FAST_TIME_PCT) return false;
   return true;
 }
 
@@ -88,7 +92,7 @@ function existsSyncGrade(normalized, syncGrade) {
   return false;
 }
 
-/** syncGrade ≤ G 的非进度外关是否全绿快 */
+/** syncGrade ≤ G 的非进度外关是否全是热图新绿 */
 function allAtOrBelowGreenFast(normalized, heatByMode, abilityG) {
   var g = clampGrade(abilityG);
   if (g == null) return false;
@@ -190,6 +194,7 @@ module.exports = {
   GRADE_MAX: GRADE_MAX,
   HEAT_P_YELLOW: HEAT_P_YELLOW,
   FAST_TIME_PCT: FAST_TIME_PCT,
+  MISSING_SPEED_TIME_PCT: MISSING_SPEED_TIME_PCT,
   clampGrade: clampGrade,
   isGradeSet: isGradeSet,
   isGreenFast: isGreenFast,

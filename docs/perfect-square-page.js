@@ -462,6 +462,7 @@
 
     const HM = global.JmlStatsHeatmap;
     if (!HM || typeof HM.buildHeatmapCells !== "function") return null;
+    if (typeof HM.ensureCurriculumSettings === "function") await HM.ensureCurriculumSettings();
     const playableMax = psMaxLevel();
     const cleared = unlockedHint > playableMax;
     const cat = HM.getHeatmapCategory ? HM.getHeatmapCategory("perfectSquare") : null;

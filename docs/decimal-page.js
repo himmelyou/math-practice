@@ -626,6 +626,7 @@
 
     const HM = global.JmlStatsHeatmap;
     if (!HM || typeof HM.buildHeatmapCells !== "function") return null;
+    if (typeof HM.ensureCurriculumSettings === "function") await HM.ensureCurriculumSettings();
     const playableMax = decMaxLevel();
     const cleared = unlockedHint > playableMax;
     const cat = HM.getHeatmapCategory ? HM.getHeatmapCategory("decimal") : null;

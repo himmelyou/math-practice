@@ -6010,7 +6010,7 @@
   <script src="prime-composite-logic.js?v=43"></script>
   <script src="shared/player-level.js?v=1"></script>
   <script src="shared/stats-i18n-pack.js?v=74"></script>
-  <script src="stats-heatmap-browser.js?v=81"></script>
+  <script src="stats-heatmap-browser.js?v=82"></script>
   <script src="stats-aggregate-browser.js?v=56"></script>
   <script src="stats-chart-browser.js?v=61"></script>
   <script src="shared/clever-brackets-questions.js?v=11"></script>
@@ -6177,6 +6177,9 @@
           const data = await res.json();
           if (data.ok && data.settings && Array.isArray(data.settings.levels)) {
             cachedGameSettings = data.settings;
+            if (window.JmlStatsHeatmap && typeof window.JmlStatsHeatmap.applyCurriculumSettings === "function") {
+              window.JmlStatsHeatmap.applyCurriculumSettings(data.settings);
+            }
             return;
           }
         } catch (e) {
@@ -6192,6 +6195,13 @@
         }
       } catch (e) { /* ignore */ }
       if (!cachedGameSettings) cachedGameSettings = { levels: [] };
+      if (
+        cachedGameSettings &&
+        window.JmlStatsHeatmap &&
+        typeof window.JmlStatsHeatmap.applyCurriculumSettings === "function"
+      ) {
+        window.JmlStatsHeatmap.applyCurriculumSettings(cachedGameSettings);
+      }
     }
 
     function loadCustomSettings() {
@@ -11168,6 +11178,7 @@
 
       const HM = window.JmlStatsHeatmap;
       if (!HM || typeof HM.buildHeatmapCells !== "function") return null;
+      if (typeof HM.ensureCurriculumSettings === "function") await HM.ensureCurriculumSettings();
       const cleared = unlockedHint > playableMax;
       const cat = HM.getHeatmapCategory ? HM.getHeatmapCategory("expandBrackets") : null;
       const levelCount = cat && cat.levelCount > 0 ? cat.levelCount : playableMax + 1;

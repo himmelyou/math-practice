@@ -4443,7 +4443,7 @@
       escapeHtml(abilityText) +
       ' · 未达可再试 · 1～5 都能跟局 / 碰巧完成</span>' +
       '<button type="button" class="jml-btn jml-advice-refresh" id="jml-advice-refresh" title="先清积压；若今日尚未开单则按最新情况整单重开（一天一次）">刷新</button>' +
-      '<button type="button" class="jml-btn jml-advice-reset" id="jml-advice-reset" title="立刻重算未完成（改规则后纠偏用），冷却窗保留">重新开单</button>' +
+      '<button type="button" class="jml-btn jml-advice-reset" id="jml-advice-reset" title="立刻重算未完成，并回放当天练习局补进新卡；冷却窗保留">重新开单</button>' +
       '</div>' +
       '<p class="jml-advice-primary">' +
       escapeHtml(p.title || '') +

@@ -1415,6 +1415,45 @@ function buildAggByCategoryFromRuns(runs, opts) {
 }
 
 
+/**
+ * 重新开单回放后：任务入口新过关、且当时未翻倍的局，把已存积分再加一次。
+ * 没有可用积分、已经翻倍、或首页碰巧完成，都不补。
+ */
+function topUpReplayTaskDoubles(username, user, hits) {
+  const list = Array.isArray(hits) ? hits : [];
+  if (!username || !user || !list.length) return false;
+  const stored = runsStore.getUserRuns(username);
+  let added = 0;
+  let dirty = false;
+  list.forEach(function (hit) {
+    if (!hit || hit.fromTaskBtn !== true) return;
+    const ts = Number(hit.ts);
+    const mode = normalizeRunMode(hit.mode);
+    if (!Number.isFinite(ts) || ts <= 0 || !mode) return;
+    const run = stored.find(function (r) {
+      return r && Number(r.ts) === ts && normalizeRunMode(r.mode) === mode;
+    });
+    if (!run) return;
+    if (run.abandoned === true || (run.trainingMeta && run.trainingMeta.abandoned === true)) return;
+    if (!run.trainingMeta || typeof run.trainingMeta !== "object") run.trainingMeta = {};
+    if (run.trainingMeta.scoreDoubled === true) return;
+    const awarded = Number(run.score);
+    if (!Number.isFinite(awarded) || awarded <= 0) return;
+    run.score = awarded * 2;
+    run.trainingMeta.scoreDoubled = true;
+    run.trainingMeta.scoreReplayDoubled = true;
+    added += awarded;
+    dirty = true;
+    if (normalizeRunMode(run.mode) === "survival" && run.score > (Number(user.bestScore) || 0)) {
+      user.bestScore = run.score;
+    }
+  });
+  if (!dirty) return false;
+  runsStore.setUserRuns(username, stored);
+  user.totalScore = (Number(user.totalScore) || 0) + added;
+  return true;
+}
+
 function computePracticePlanForUsername(username, opts) {
   opts = opts || {};
   const usersData = readJson(USERS_FILE, { users: [] });
@@ -1483,6 +1522,15 @@ function computePracticePlanForUsername(username, opts) {
         : null;
     if (overviewUserIndex.setLevelClearEstimateSec(user, estSec)) {
       userDirty = true;
+    }
+    if (
+      opts.resetIncomplete === true &&
+      snapshot !== true &&
+      advice &&
+      topUpReplayTaskDoubles(username, user, advice.replaySuccesses)
+    ) {
+      userDirty = true;
+      syncAdminUsersIndexFromUser(user);
     }
     if (userDirty) {
       writeJson(USERS_FILE, usersData);

@@ -38,6 +38,7 @@ function buildCategoryHeat(HM, runs, cohort, categoryId, prebuiltHeat) {
   const capMs =
     cohort && Number(cohort.timeSpentMsCap) > 0 ? Number(cohort.timeSpentMsCap) : DEFAULT_CAP_MS;
   if (prebuiltHeat && Array.isArray(prebuiltHeat.cells)) {
+    if (!prebuiltHeat.categoryId) prebuiltHeat.categoryId = categoryId;
     return { heat: prebuiltHeat, levelCount, modes, capMs };
   }
   const heat = HM.buildHeatmapCells({

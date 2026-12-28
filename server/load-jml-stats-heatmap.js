@@ -6,8 +6,10 @@
  * 改算法后：npm run sync-heatmap（server → docs）再提交。
  */
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const vm = require("vm");
+const CurriculumSettings = require("../docs/shared/curriculum-settings");
 
 let cached = null;
 let cachedFrom = null;
@@ -20,8 +22,28 @@ function resolveHeatmapBrowserPath() {
   return null;
 }
 
+function liveSettingsPath() {
+  const dir = process.env.DATA_DIR || path.join(os.homedir(), ".jarvis-math-lab", "data");
+  return path.join(dir, "settings.json");
+}
+
+function applyLiveCurriculum(HM) {
+  if (!HM || typeof HM.applyCurriculumSettings !== "function") return;
+  let raw = {};
+  try {
+    const filePath = liveSettingsPath();
+    if (fs.existsSync(filePath)) raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch (eRead) {
+    raw = {};
+  }
+  HM.applyCurriculumSettings(CurriculumSettings.normalize(raw || {}));
+}
+
 function getJmlStatsHeatmap() {
-  if (cached) return cached;
+  if (cached) {
+    applyLiveCurriculum(cached);
+    return cached;
+  }
   const filePath = resolveHeatmapBrowserPath();
   if (!filePath) {
     throw new Error("Failed to load JmlStatsHeatmap: missing server/stats-heatmap-browser.js");
@@ -50,6 +72,7 @@ function getJmlStatsHeatmap() {
   if (!cached) {
     throw new Error("Failed to load JmlStatsHeatmap from " + filePath);
   }
+  applyLiveCurriculum(cached);
   return cached;
 }
 

@@ -1011,6 +1011,7 @@
       personalNowTs: nowMs,
       levelCount: levelCount,
       sampleUnit: isDivisibility || isExpandBrackets ? 'runs' : 'attempts',
+      categoryId: categoryIdFromBuildModes(modes),
     };
   }
 
@@ -1149,6 +1150,111 @@
     return (100 - pPct) * 5 + effectiveTimePct(cell);
   }
 
+  var curriculumOverlay = null;
+  var curriculumFetch = null;
+  var BRUSH_REM_ANCHOR = 13;
+  var BRUSH_HOLE_REM_WEIGHT = 100;
+
+  function applyCurriculumSettings(raw) {
+    curriculumOverlay = raw && typeof raw === 'object' ? raw : null;
+    curriculumFetch = null;
+  }
+
+  function curriculumRowsOf(modeId) {
+    var src = curriculumOverlay;
+    if (!src) return null;
+    if (src.curriculum && Array.isArray(src.curriculum[modeId])) return src.curriculum[modeId];
+    if (Array.isArray(src[modeId])) return src[modeId];
+    return null;
+  }
+
+  function brushClampDifficulty(d) {
+    if (d == null || d === '') return 0;
+    var n = Math.floor(Number(d));
+    if (!Number.isFinite(n) || n < 0) return 0;
+    if (n > 9) return 9;
+    return n;
+  }
+
+  /** 课表 rem = 同步年级 + 难度/10。未注入课表时当 0。 */
+  function curriculumRemOf(modeId, levelIndex) {
+    var list = curriculumRowsOf(modeId);
+    if (!list) return 0;
+    var want = Math.floor(Number(levelIndex));
+    var row = null;
+    var i;
+    for (i = 0; i < list.length; i += 1) {
+      if (list[i] && Math.floor(Number(list[i].levelIndex)) === want) {
+        row = list[i];
+        break;
+      }
+    }
+    if (!row) return 0;
+    var g = Math.floor(Number(row.syncGrade));
+    if (!Number.isFinite(g) || g < 0) g = 0;
+    if (g > 12) g = 12;
+    return g + brushClampDifficulty(row.difficulty) / 10;
+  }
+
+  function invertedBrushRem(rem) {
+    var inv = BRUSH_REM_ANCHOR - Number(rem);
+    if (!Number.isFinite(inv) || inv < 0) return 0;
+    return inv;
+  }
+
+  /** 黄橙洞分，与任务同一条：(13−rem)×100 + (100−准%)×5 + 分位×1。 */
+  function heatHoleScore(cell, modeId) {
+    var rem = curriculumRemOf(modeId || 'arithmetic', cell && cell.levelIndex);
+    return invertedBrushRem(rem) * BRUSH_HOLE_REM_WEIGHT + heatCellScore(cell);
+  }
+
+  function categoryIdFromBuildModes(modes) {
+    var list = modes || [];
+    var i;
+    for (i = 0; i < list.length; i += 1) {
+      var m = String(list[i] || '')
+        .toLowerCase()
+        .replace(/[_-]/g, '');
+      if (m === 'divisibility') return 'divisibility';
+      if (m === 'factorsmultiples') return 'factorsMultiples';
+      if (m === 'expandbrackets') return 'expandBrackets';
+      if (m === 'decimal') return 'decimal';
+      if (m === 'perfectsquare') return 'perfectSquare';
+    }
+    return 'arithmetic';
+  }
+
+  function brushModeId(cellsResult, fallback) {
+    if (cellsResult && cellsResult.categoryId) return cellsResult.categoryId;
+    return fallback || 'arithmetic';
+  }
+
+  function brushApiBase() {
+    if (typeof global === 'undefined' || !global) return '';
+    return global.__JML_API_BASE__ || global.API_BASE_URL || '';
+  }
+
+  function ensureCurriculumSettings() {
+    if (curriculumOverlay) return Promise.resolve(curriculumOverlay);
+    if (typeof fetch !== 'function') return Promise.resolve(null);
+    var base = String(brushApiBase() || '').replace(/\/$/, '');
+    if (!base) return Promise.resolve(null);
+    if (!curriculumFetch) {
+      curriculumFetch = fetch(base + '/api/settings', { credentials: 'include' })
+        .then(function (res) {
+          return res.json();
+        })
+        .then(function (data) {
+          if (data && data.ok && data.settings) applyCurriculumSettings(data.settings);
+          return curriculumOverlay;
+        })
+        .catch(function () {
+          return null;
+        });
+    }
+    return curriculumFetch;
+  }
+
   function heatCellBand(cell) {
     if (!cell || !cell.active) return "inactive";
     var pRound = roundAccP01(cell.p);
@@ -1264,9 +1370,9 @@
   }
 
   /**
-   * 刷热图 pool 内选关（与热图色带对齐）：
-   * ①橙/未掌握最差 → ②黄洞掌握分最高 →
-   * ③未达熟练顶 q 最低 → ④已封顶则相对最慢。
+   * 刷热图 pool 内选关（与任务洞池对齐）：
+   * ①黄格与橙格同一池，洞分最高者（含 rem）→
+   * ②绿补按掌握分 → ③已封顶则相对最慢。
    * @returns {{ levelIndex: number, reason: string }|null}
    */
   function isHeatOrangeCell(c) {
@@ -1279,6 +1385,37 @@
 
   function isHeatYellowCell(c) {
     return heatCellBand(c) === "yellow";
+  }
+
+  function isHeatHoleCell(c) {
+    var band = heatCellBand(c);
+    return band === "orange" || band === "yellow";
+  }
+
+  /** 非绿关同一池，洞分越高越先刷。同分再比谁更慢。 */
+  function pickWorstHeatHole(cells, modeId) {
+    var worst = null;
+    var i;
+    for (i = 0; i < (cells || []).length; i += 1) {
+      var c = cells[i];
+      if (!isHeatHoleCell(c)) continue;
+      if (!worst) {
+        worst = c;
+        continue;
+      }
+      var score = heatHoleScore(c, modeId);
+      var best = heatHoleScore(worst, modeId);
+      if (score > best + 1e-9) worst = c;
+      else if (Math.abs(score - best) <= 1e-9 && cmpSlowestFirst(c, worst) < 0) worst = c;
+    }
+    return worst;
+  }
+
+  function brushHoleReason(cell) {
+    if (heatCellBand(cell) === "yellow") return "brush_fix_yellow";
+    return roundAccP01(cell && cell.p) != null && roundAccP01(cell.p) < HEAT_P_ORANGE
+      ? "brush_fix_orange_acc"
+      : "brush_fix_orange_slow";
   }
 
   function recommendTrainingBrushInPool(cellsResult, brushPoolMax) {
@@ -1295,39 +1432,9 @@
       if (c.active && poolSet[c.levelIndex]) activeInPool.push(c);
     }
 
-    var orange = [];
-    for (var o = 0; o < activeInPool.length; o++) {
-      if (isHeatOrangeCell(activeInPool[o])) orange.push(activeInPool[o]);
-    }
-    if (orange.length) {
-      var worstOrange = orange[0];
-      for (var ok = 1; ok < orange.length; ok++) {
-        var bo = heatOrangeBadness(orange[ok]);
-        var bw = heatOrangeBadness(worstOrange);
-        if (bo > bw + 1e-9) worstOrange = orange[ok];
-        else if (Math.abs(bo - bw) <= 1e-9 && cmpSlowestFirst(orange[ok], worstOrange) < 0) {
-          worstOrange = orange[ok];
-        }
-      }
-      return {
-        levelIndex: worstOrange.levelIndex,
-        reason:
-          roundAccP01(worstOrange.p) != null && roundAccP01(worstOrange.p) < HEAT_P_ORANGE
-            ? 'brush_fix_orange_acc'
-            : 'brush_fix_orange_slow',
-      };
-    }
-
-    var yellow = [];
-    for (var y = 0; y < activeInPool.length; y++) {
-      if (isHeatYellowCell(activeInPool[y])) yellow.push(activeInPool[y]);
-    }
-    if (yellow.length) {
-      var bestYellow = yellow[0];
-      for (var yk = 1; yk < yellow.length; yk++) {
-        if (heatCellScore(yellow[yk]) > heatCellScore(bestYellow) + 1e-9) bestYellow = yellow[yk];
-      }
-      return { levelIndex: bestYellow.levelIndex, reason: 'brush_fix_yellow' };
+    var worstHole = pickWorstHeatHole(activeInPool, brushModeId(cellsResult, 'arithmetic'));
+    if (worstHole) {
+      return { levelIndex: worstHole.levelIndex, reason: brushHoleReason(worstHole) };
     }
 
     var needPolish = [];
@@ -1384,7 +1491,7 @@
 
   /**
    * 小数等：在已解锁 pool 内选关（不要求 active）。
-   * 优先级：无 p（补洞）→ 未掌握最差 → 黄洞 → 绿格里掌握分较差者。
+   * 优先级：无 p（补洞）→ 黄格与橙格同一池（洞分最高，含 rem）→ 绿格里掌握分较差者。
    * @returns {{ levelIndex: number, reason: string }|null}
    */
   function recommendUnlockedWeightedBrush(cellsResult, poolMax) {
@@ -1415,39 +1522,9 @@
       return { levelIndex: gap.levelIndex, reason: 'brush_fill_gap' };
     }
 
-    var orange = [];
-    for (var o = 0; o < pool.length; o++) {
-      if (isHeatOrangeCell(pool[o])) orange.push(pool[o]);
-    }
-    if (orange.length) {
-      var worstOrange = orange[0];
-      for (var ok = 1; ok < orange.length; ok++) {
-        var bo = heatOrangeBadness(orange[ok]);
-        var bw = heatOrangeBadness(worstOrange);
-        if (bo > bw + 1e-9) worstOrange = orange[ok];
-        else if (Math.abs(bo - bw) <= 1e-9 && cmpSlowestFirst(orange[ok], worstOrange) < 0) {
-          worstOrange = orange[ok];
-        }
-      }
-      return {
-        levelIndex: worstOrange.levelIndex,
-        reason:
-          roundAccP01(worstOrange.p) != null && roundAccP01(worstOrange.p) < HEAT_P_ORANGE
-            ? 'brush_fix_orange_acc'
-            : 'brush_fix_orange_slow',
-      };
-    }
-
-    var yellow = [];
-    for (var y = 0; y < pool.length; y++) {
-      if (isHeatYellowCell(pool[y])) yellow.push(pool[y]);
-    }
-    if (yellow.length) {
-      var bestYellow = yellow[0];
-      for (var yk = 1; yk < yellow.length; yk++) {
-        if (heatCellScore(yellow[yk]) > heatCellScore(bestYellow) + 1e-9) bestYellow = yellow[yk];
-      }
-      return { levelIndex: bestYellow.levelIndex, reason: 'brush_fix_yellow' };
+    var worstHole = pickWorstHeatHole(pool, brushModeId(cellsResult, 'arithmetic'));
+    if (worstHole) {
+      return { levelIndex: worstHole.levelIndex, reason: brushHoleReason(worstHole) };
     }
 
     var needPolish = [];
@@ -1857,6 +1934,9 @@
     TRAINING_FAILS_BEFORE_BRUSH: TRAINING_FAILS_BEFORE_BRUSH,
     heatCellBand: heatCellBand,
     heatCellScore: heatCellScore,
+    heatHoleScore: heatHoleScore,
+    applyCurriculumSettings: applyCurriculumSettings,
+    ensureCurriculumSettings: ensureCurriculumSettings,
     percentileFromQuantileSummary: percentileFromQuantileSummary,
     percentileFromMeanSd: percentileFromMeanSd,
     standardNormalCdf: standardNormalCdf,
