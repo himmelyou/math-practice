@@ -2107,49 +2107,47 @@
     return { fold: fold, body: body };
   }
 
+  function makeI18nLeafHead() {
+    var head = document.createElement('div');
+    head.className = 'jml-i18n-leaf-head';
+    ['键名', '繁體中文', 'English'].forEach(function (label) {
+      var cell = document.createElement('span');
+      cell.textContent = label;
+      head.appendChild(cell);
+    });
+    return head;
+  }
+
   function makeI18nLeaf(key) {
     var maps = i18nMaps();
     var zh = maps.zhHant[key] != null ? String(maps.zhHant[key]) : '';
     var en = maps.en[key] != null ? String(maps.en[key]) : '';
-    var fold = document.createElement('details');
-    fold.className = 'jml-i18n-leaf-fold';
-    fold.setAttribute('data-fold', 'leaf:' + key);
-    fold.setAttribute('data-i18n-leaf', key);
-    if (i18nOpenMap['leaf:' + key]) fold.open = true;
-    var sum = document.createElement('summary');
-    var title = document.createElement('span');
-    title.className = 'jml-i18n-leaf-title';
-    title.textContent = i18nPreview(zh, key);
-    var keyEl = document.createElement('span');
+    var row = document.createElement('div');
+    row.className = 'jml-i18n-leaf';
+    row.setAttribute('data-i18n-leaf', key);
+    var keyEl = document.createElement('code');
     keyEl.className = 'jml-i18n-leaf-key';
     keyEl.textContent = key;
-    sum.appendChild(title);
-    sum.appendChild(keyEl);
-    fold.appendChild(sum);
-
-    var fields = document.createElement('div');
-    fields.className = 'jml-i18n-leaf-fields';
+    row.appendChild(keyEl);
     [
       { lang: 'zhHant', label: '繁體中文', value: zh },
       { lang: 'en', label: 'English', value: en },
     ].forEach(function (item) {
-      var wrap = document.createElement('label');
-      wrap.className = 'jml-i18n-leaf-field';
-      wrap.appendChild(document.createTextNode(item.label));
       var ta = document.createElement('textarea');
       ta.setAttribute('data-i18n-key', key);
       ta.setAttribute('data-i18n-lang', item.lang);
+      ta.setAttribute('aria-label', key + ' · ' + item.label);
       ta.spellcheck = false;
       ta.value = item.value;
       ta.rows = item.value.indexOf('\n') >= 0 || item.value.length > 60 ? 4 : 2;
-      wrap.appendChild(ta);
-      fields.appendChild(wrap);
+      row.appendChild(ta);
     });
-    fold.appendChild(fields);
-    return fold;
+    return row;
   }
 
   function appendI18nLeaves(parent, keys) {
+    if (!keys.length) return;
+    parent.appendChild(makeI18nLeafHead());
     keys.forEach(function (key) {
       parent.appendChild(makeI18nLeaf(key));
     });
@@ -2274,11 +2272,6 @@
       var maps = i18nMaps();
       if (!maps[lang]) maps[lang] = {};
       maps[lang][key] = ta.value;
-      if (lang === 'zhHant') {
-        var leaf = ta.closest('[data-i18n-leaf]');
-        var title = leaf && leaf.querySelector('.jml-i18n-leaf-title');
-        if (title) title.textContent = i18nPreview(ta.value, key);
-      }
     });
   }
 
