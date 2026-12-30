@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>游戏说明审阅 · Jarvis Math Lab</title>
+  <link rel="stylesheet" href="../shared/admin-shell.css?v=2" />
+  <link rel="stylesheet" href="admin-panel.css?v=52" />
+  <style>
+    .jml-review-doc { background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:22px 20px 28px; }
+    .jml-review-doc h2 { margin:22px 0 8px; font-size:1.05rem; }
+    .jml-review-doc h2:first-child { margin-top:0; }
+    .jml-review-doc p, .jml-review-doc li { font-size:0.92rem; line-height:1.65; color:#334155; }
+    .jml-review-doc table { width:100%; border-collapse:collapse; margin:8px 0 16px; font-size:0.86rem; }
+    .jml-review-doc th, .jml-review-doc td { border:1px solid #e2e8f0; padding:8px 10px; text-align:left; vertical-align:top; }
+    .jml-review-doc th { background:#f8fafc; }
+    .jml-review-doc code { font-size:0.82rem; background:#f1f5f9; padding:1px 5px; border-radius:4px; }
+    .jml-review-note { background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; padding:10px 12px; border-radius:8px; }
+  </style>
+</head>
+<body>
+  <div id="admin-gate-root"></div>
+  <div id="admin-app" class="jml-shell" hidden>
+    <div class="jml-shell-inner jml-admin-wide">
+      <div class="jml-admin-toolbar">
+        <a class="jml-toolbar-link" href="index.html">返回后台管理</a>
+        <button type="button" class="jml-btn" onclick="AdminAuth.logout()">退出会话</button>
+      </div>
+      <h1>游戏说明审阅</h1>
+      <p class="muted">原先没有的入口和规则已经补进说明正文。下面只列「原文还在、但和现在产品有出入」的句子，请你确认后再改。</p>
+      <div class="jml-review-doc">
+        <p class="jml-review-note">审阅日期：2026-12-30。已直接补上的内容包括：因数倍数、记忆训练、每日任务、月度报告、昵称头像、登出、答满 5 题后不能放弃、训练隐藏档 L17–L20、任务达人榜，以及英文里原先缺失的计分说明。</p>
+
+        <h2>1. 名称和入口</h2>
+        <table>
+          <thead>
+            <tr><th>位置</th><th>说明原文</th><th>现在产品</th><th>建议</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>第 1 节、第 2 节、第 4 节</td>
+              <td>繁中写「數據分析」；首页按钮是「數據統計」。</td>
+              <td>首页入口文案键是 <code>home.mode.stats</code> = 數據統計。</td>
+              <td>说明里统一改成「數據統計」，或你决定首页改回「數據分析」。</td>
+            </tr>
+            <tr>
+              <td>第 2 节英文表</td>
+              <td>Level clear / Training / Stats。</td>
+              <td>若文字管理采用 Levels / Practice / Stats，两边会对不上。</td>
+              <td>先定首页英文名，再让说明跟同一套叫法。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>2. 热图颜色</h2>
+        <table>
+          <thead>
+            <tr><th>位置</th><th>说明原文</th><th>现在产品</th><th>建议</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>第 4 节「數據分析（熱圖）」</td>
+              <td>「顏色偏暖：正確率不足或偏慢；偏綠：又準又快。」英文对应 warm / green。</td>
+              <td>现在是九宫格：橙 = 未掌握，黄 = 掌握但不熟练，绿 = 熟练。颜色取正确率和速度里较差的一边。</td>
+              <td>改成橙 / 黄 / 绿三色说明，并写清绿要又准又快。不要再只说偏暖、偏绿。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>3. 拆括号热图</h2>
+        <table>
+          <thead>
+            <tr><th>位置</th><th>说明原文</th><th>现在产品</th><th>建议</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>第 4 节「拆括號」及英文 Modes</td>
+              <td>「不做熱圖展示」/ “no heatmap for now”。</td>
+              <td>拆括号 L1–L5 已进入热图和统计。</td>
+              <td>改成「練習會進拆括號熱圖」。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>4. 训练题量和通关线</h2>
+        <table>
+          <thead>
+            <tr><th>位置</th><th>说明原文</th><th>现在产品</th><th>建议</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>第 4 节「訓練模式」</td>
+              <td>「主段約 20 題；錯題規則以局內為準」「通關準確率……以當前版本顯示為準」。</td>
+              <td>训练主段固定 20 题，加题已取消；通关线 95%。</td>
+              <td>改成「每局 20 題，準確率達到 95% 算通過」。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>5. 排行榜名称</h2>
+        <table>
+          <thead>
+            <tr><th>位置</th><th>说明原文</th><th>现在产品</th><th>建议</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>第 4 节「排行榜與成就」</td>
+              <td>「總分、生存、闖關……」。任务达人已另句补上。</td>
+              <td>原来的总分榜现在叫「等級榜」，按总经验排，显示等级。</td>
+              <td>把「總分」改成「等級榜」。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>6. 热图分类列举不全</h2>
+        <p>第 4 节热图仍写「四則、小數、平方數、整除等」。现在还有因数倍数、拆括号。这句本身用了「等」，不算写错，但若你希望学员一眼看到全部分类，可补全名单。</p>
+
+        <h2>7. 这次没有改原文的原因</h2>
+        <ul>
+          <li>上面几处都是说明里原来就有的句子，和现在规则不一致，所以留给你确认。</li>
+          <li>补进去的新段落没有改这些旧句。</li>
+          <li>文字管理里的界面文案见「文字管理审阅」，也不在这次直接改。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <script src="../config.js?v=21"></script>
+  <script src="../shared/admin-auth.js?v=21"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      AdminAuth.mount({
+        gateId: 'admin-gate-root',
+        appId: 'admin-app',
+        title: '游戏说明审阅',
+        blurb: '请输入访问口令。',
+      });
+    });
+  </script>
+</body>
+</html>

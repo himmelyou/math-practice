@@ -402,73 +402,7 @@
         }
       }
 
-      const I18N = {
-        zhHant: {
-          "lang.zhHant": "繁體中文",
-          "lang.en": "English",
-          "lang.toggleAria": "切換語言",
-          "login.username.placeholder": "使用者名稱",
-          "login.password.placeholder": "密碼",
-          "login.submit": "登入",
-          "login.register": "註冊",
-          "login.guest": "遊客試玩",
-          "login.register.username.placeholder": "使用者名稱（2-13位，字母數字底線）",
-          "login.register.password.placeholder": "密碼（至少6位）",
-          "login.register.confirm.placeholder": "確認密碼",
-          "login.register.submit": "註冊",
-          "login.register.back": "返回登入",
-          "login.register.grade.aria": "年級",
-          "grade.placeholder": "請選擇年級",
-          "grade.preschool": "學前",
-          "grade.n": "{n}年級",
-          "grade.adult": "成人",
-          "login.hint": "登入/註冊需連網。可遊客試玩闖關與專項練習（僅本機保存，無需連網）。",
-          "login.version": "版本",
-          "login.error.needCredentials": "請輸入使用者名稱和密碼。",
-          "login.error.needNet": "登入需連網，請連接網路後重試。",
-          "login.error.loginFailed": "登入失敗，請檢查網路或聯絡老師。",
-          "login.error.fillBoth": "請填寫使用者名稱和密碼。",
-          "login.error.usernameRule": "使用者名稱 2～13 字元，僅支援英文字母、數字、底線。",
-          "login.error.passwordMin": "密碼至少 6 位。",
-          "login.error.passwordMismatch": "兩次輸入的密碼不一致。",
-          "login.error.registerNeedNet": "註冊需連網，請連接網路後重試。",
-          "login.error.registerFailed": "註冊失敗，請重試。",
-          "login.error.gradeRequired": "請選擇年級。"
-        },
-        en: {
-          "lang.zhHant": "Traditional Chinese",
-          "lang.en": "English",
-          "lang.toggleAria": "Switch language",
-          "login.username.placeholder": "Username",
-          "login.password.placeholder": "Password",
-          "login.submit": "Sign In",
-          "login.register": "Register",
-          "login.guest": "Guest Demo",
-          "login.register.username.placeholder": "Username (2-13 chars: letters, numbers, underscore)",
-          "login.register.password.placeholder": "Password (at least 6 characters)",
-          "login.register.confirm.placeholder": "Confirm password",
-          "login.register.submit": "Create Account",
-          "login.register.back": "Back to Sign In",
-          "login.register.grade.aria": "Grade",
-          "grade.placeholder": "Select grade",
-          "grade.preschool": "Preschool",
-          "grade.n": "Grade {n}",
-          "grade.adult": "Adult",
-          "login.hint": "Login/Register requires internet. Guests can try challenge and special drills (local-only, no internet needed).",
-          "login.version": "Version",
-          "login.error.needCredentials": "Enter username and password.",
-          "login.error.needNet": "Sign-in requires internet. Connect and try again.",
-          "login.error.loginFailed": "Sign-in failed. Check your network or contact support.",
-          "login.error.fillBoth": "Enter username and password.",
-          "login.error.usernameRule": "Username must be 2–13 characters (letters, numbers, underscore only).",
-          "login.error.passwordMin": "Password must be at least 6 characters.",
-          "login.error.passwordMismatch": "The two passwords do not match.",
-          "login.error.registerNeedNet": "Registration requires internet. Connect and try again.",
-          "login.error.registerFailed": "Registration failed. Try again.",
-          "login.error.gradeRequired": "Please select a grade."
-        }
-      };
-
+      let i18nRuntime = { zhHant: {}, en: {} };
       let currentLang = "zhHant";
 
       function getApiBase() {
@@ -496,9 +430,25 @@
       function t(key) {
         const k = String(key || "");
         if (!k) return "";
-        return (I18N[currentLang] && I18N[currentLang][k]) ||
-          (I18N.zhHant && I18N.zhHant[k]) ||
+        return (i18nRuntime[currentLang] && i18nRuntime[currentLang][k]) ||
+          (i18nRuntime.zhHant && i18nRuntime.zhHant[k]) ||
           k;
+      }
+
+      function i18nLoadFailText() {
+        return currentLang === "en" ? "Could not load copy. Try again." : "文案載入失敗，請稍後重試。";
+      }
+
+      async function loadI18nFromServer() {
+        const base = getApiBase();
+        if (!base) throw new Error("no api");
+        const res = await fetch(base + "/api/i18n", { credentials: "include" });
+        const data = await res.json();
+        if (!data || !data.ok || !data.i18n) throw new Error("bad i18n");
+        i18nRuntime = {
+          zhHant: data.i18n.zhHant && typeof data.i18n.zhHant === "object" ? data.i18n.zhHant : {},
+          en: data.i18n.en && typeof data.i18n.en === "object" ? data.i18n.en : {},
+        };
       }
 
       function tf(key, params) {
@@ -797,8 +747,21 @@
         }
       }
 
-      function init() {
+      async function init() {
         saveLang(getSavedLang());
+        const name = loadCurrentUsername();
+        const token = getAuthToken();
+        if (name && token && getApiBase()) {
+          goApp();
+          return;
+        }
+        try {
+          await loadI18nFromServer();
+        } catch (e) {
+          const errorEl = document.getElementById("login-error");
+          if (errorEl) errorEl.textContent = i18nLoadFailText();
+          return;
+        }
         fillGradeSelect(document.getElementById("register-grade"));
         applyI18n();
         bindEvents();
@@ -808,12 +771,6 @@
           if (params.get("register") === "1") showPanel("register");
         } catch (e) {}
 
-        const name = loadCurrentUsername();
-        const token = getAuthToken();
-        if (name && token && getApiBase()) {
-          goApp();
-          return;
-        }
         // 表单可交互后再拉背景大图，避免抢首屏带宽
         scheduleBgLoad();
       }

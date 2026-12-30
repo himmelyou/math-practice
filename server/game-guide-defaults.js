@@ -23,11 +23,17 @@ const BODY_ZH = `## 1. 這是什麼
 | **訓練模式** | 日常主練；系統會按你的數據推薦關卡（當日闖關 / 刷熱圖） |
 | **生存挑戰** | 限時闖關，連對升級、答錯降級，追求高分與通關 |
 | **小數 / 平方數 / 整除 / 拆括號 / 質數合數** 等 | 專項練習；多數從低等級逐步解鎖 |
+| **因數倍數** | 因數、倍數相關填空練習；從低等級逐步解鎖 |
+| **記憶訓練** | 數字記憶與加法記憶練習；可自由切換種類 |
 | **錯題本** | 複習錯過的題（部分模式如整除不進錯題本） |
 | **數據分析** | 看熱圖與速度對比（需登入） |
 | **排行榜 / 成就牆** | 部分榜單需先通關對應模式才能查看 |
+| **每日任務** | 登入後出現在首頁右上；按當日目標挑戰 |
+| **月度報告** | 登入後出現在工具區；有上一完整月報告時可打開並保存圖片 |
 
-右上角 **設置**：語言、改密碼、聯繫我們、本「遊戲說明」。
+左上角可改 **暱稱**，點頭像可換 **頭像**。
+
+右上角 **設置**：語言、改密碼、聯繫我們、本「遊戲說明」、登出。
 
 ---
 
@@ -70,6 +76,7 @@ const BODY_ZH = `## 1. 這是什麼
 - 會**丟本局積分**；部分模式（如訓練/生存/闖關）放棄後，**已答內容仍可能計入熱圖**。
 - 全站共用冷靜期：第 1～4 次放棄後分別冷卻約 **10 / 20 / 40 / 80 分鐘**；**每天最多 5 次**。
 - 冷靜期內按鈕可能變灰，點了會提示還需等待多久。
+- 題量不超過 50 題的短局，**答滿 5 題後本局不能再放棄**（測試員除外）。
 **能打完就盡量打完**；實在中斷再放棄。
 
 ---
@@ -87,6 +94,7 @@ const BODY_ZH = `## 1. 這是什麼
 - 一局通常為一關內固定題量（常見結構：主段約 20 題；錯題規則以局內為準）。
 - 結算看準確率與是否升級；「通關準確率」是升級門檻，以當前版本顯示為準。
 - 訓練記錄會進**四則熱圖**，是日常進步的主數據源。
+- 闖關與生存封頂 L16。訓練在公開四則關打通後，還可能繼續解鎖隱藏的 **L17–L20**。
 
 ### 生存挑戰
 
@@ -115,9 +123,34 @@ const BODY_ZH = `## 1. 這是什麼
 - 選擇題；解鎖規則見 3.4。
 - 當前主要用於練習與進度，**不做熱圖展示**。
 
+### 因數倍數
+
+- 每局 **24 題**，目前各檔都是填空。
+- 答對 +5、答錯 −5。
+- 解鎖規則見 3.4：當前最高已解鎖關 0 錯或僅 1 錯可解鎖下一關。
+- 練習會進**因數倍數熱圖**。
+- 錯題默認不進錯題本；可用結算頁回顧本局錯題。
+
+### 記憶訓練
+
+- 可切換 **瞬時記憶**、**工作記憶（倒背）**、**加法訓練**。
+- 每局 **10 題**；位數會隨表現升降。
+- 不進錯題本，也不寫熱圖。
+
 ### 質數 / 合數等
 
 - 以局內說明與計分為準；部分為測試或專項入口。
+
+### 每日任務
+
+- 登入後從首頁右上「每日任務」進入。
+- 系統按你的進度列出當日挑戰；目標以任務面板顯示為準。
+- 完成任務可累積本月 **任務達人** 成績。成功完成的挑戰局，該局入帳積分會翻倍（見第 5 節）。
+
+### 月度報告
+
+- 登入後，若已有上一完整月的練習報告，工具區會出現「月度報告」。
+- 可預覽並保存圖片；註冊當月通常還沒有上一月報告。
 
 ### 錯題本
 
@@ -133,6 +166,7 @@ const BODY_ZH = `## 1. 這是什麼
 ### 排行榜與成就
 
 - 總分、生存、闖關、連擊、專項達人榜等；部分榜需先通關對應模式。
+- 另有 **任務達人** 榜，按本月每日任務完成情況排名。
 - 成就牆：完成條件自動解鎖；可佩戴少量徽章（以牆內提示為準）。
 
 ---
@@ -166,6 +200,9 @@ A：觸發了全站放棄冷靜期，等提示時間過後再試；當天次數�
 **Q：整除錯了為什麼錯題本沒有？**  
 A：整除設計為不進錯題本；請用結算頁的本局錯題回顧（若有）。
 
+**Q：每日任務在哪裡？**  
+A：登入後看首頁右上角「每日任務」。
+
 **Q：語言怎麼切？**  
 A：設置 → 語言（界面語言；題目以當前題庫為準）。
 
@@ -197,11 +234,17 @@ Tip: **start with Level clear to open the heatmap and find your level**, then fo
 | **Training** | Daily main practice; system picks the next level |
 | **Survival** | Timed runs; streak up / miss down |
 | **Decimals / squares / divisibility / brackets / primes** | Specialty modes; unlock levels step by step |
+| **Factors & Multiples** | Fill-in practice on factors and multiples; unlock step by step |
+| **Memory training** | Digit-memory and addition-memory practice; switch kinds freely |
 | **Wrong book** | Review misses (some modes, e.g. divisibility, are excluded) |
 | **Stats** | Heatmaps and speed vs cohort (signed-in) |
 | **Rankings / achievements** | Some boards unlock after clearing a mode |
+| **Daily tasks** | Shown at the top right after sign-in; follow that day’s goals |
+| **Monthly report** | Shown in the tools area when last month’s report is ready; you can save the image |
 
-**Settings** (top right): language, password, contact us, and this guide.
+Tap the nickname at the top left to change it, and tap the avatar to change your picture.
+
+**Settings** (top right): language, password, contact us, this guide, and logout.
 
 ---
 
@@ -237,6 +280,7 @@ Decimals, perfect squares, divisibility, expand brackets, etc.:
 
 - Abandoning **drops this run’s score**; some modes still feed answered items into the heatmap.
 - Shared cooldown: after the 1st–4th abandon, wait about **10 / 20 / 40 / 80 minutes**; **max 5 abandons per day**.
+- On short runs of 50 questions or fewer, you **cannot abandon after 5 answers** (testers excepted).
 - Finish the run when you can.
 
 ---
@@ -244,10 +288,14 @@ Decimals, perfect squares, divisibility, expand brackets, etc.:
 ## 4. Modes (quick)
 
 - **Level clear**: clear L1–L16; also a fast way to open the arithmetic heatmap and place yourself (see §3.1). Related leaderboards after a full clear.
-- **Training**: feeds the **arithmetic heatmap**; follow the default pick day to day.
+- **Training**: feeds the **arithmetic heatmap**; follow the default pick day to day. Level clear and Survival stop at L16. After the public arithmetic levels are open, Training may continue into hidden **L17–L20**.
 - **Survival**: time/score; clear to open survival boards.
 - **Decimals / squares / divisibility**: unlocks per §3.4; heatmaps where noted. Divisibility ~24 Q/run, ±5 scoring; L5 zero-wrong clears compete on the master board; **not** in the wrong book.
 - **Expand brackets**: unlocks per §3.4; **no heatmap** for now.
+- **Factors & Multiples**: 24 fill-in questions per run; +5 correct, −5 wrong. Unlock per §3.4. Feeds the Factors & Multiples heatmap. Misses are not stored in the wrong book; use the end-of-run review if shown.
+- **Memory training**: Instant recall, working memory (reverse), or addition. 10 questions per run. Not in the wrong book or heatmap.
+- **Daily tasks**: after sign-in, open Daily tasks at the top right. Goals are shown on the task panel. Completing tasks counts toward this month’s Task Master board. A successful challenge run doubles that run’s credited score (see §5).
+- **Monthly report**: after sign-in, the tools area shows Monthly report when last month’s report is ready. Preview it and save the image. The registration month usually has no prior-month report yet.
 - **Stats**: tap a cell for daily curves and cohort speed when available.
 
 ---
@@ -255,7 +303,9 @@ Decimals, perfect squares, divisibility, expand brackets, etc.:
 ## 5. Score & progress
 
 - Progress is on your account (works across devices when signed in).
+- Scoring differs by mode (some add/subtract per question; others lean on time and clearing). A finished run first adds points for correct answers, then credits the full amount or half by accuracy, pre-run heatmap, or clear record. A successful daily-task challenge doubles that run’s credited score.
 - Abandoned runs usually score 0 for the run but may still leave heatmap traces.
+- Levels and unlocks are stored on the server for the signed-in account.
 
 ---
 
@@ -270,6 +320,8 @@ Decimals, perfect squares, divisibility, expand brackets, etc.:
 **Gray heatmap?** Not enough attempts yet.
 
 **Abandon wait?** Daily cooldown / limit.
+
+**Where are daily tasks?** After sign-in, look at Daily tasks at the top right of Home.
 
 **Language?** Settings → language.
 

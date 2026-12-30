@@ -1,6 +1,6 @@
 /**
  * 浏览器 Canvas 2D 画双轴折线图；canonical 位于 docs/，report 与主站共用。
- * payload.labels 由调用方传入（见 shared/stats-i18n-pack.js）。
+ * payload.labels 由调用方传入（来自 /api/i18n）。
  */
 (function (global) {
   function resolveLabels(payload) {

@@ -2387,350 +2387,65 @@ function getAdminPin() {
   return "";
 }
 
-/** 从源码中按大括号匹配提取 JS 对象字面量（跳过字符串内的括号）。 */
-function extractJsObjectLiteralAfterMarker(source, marker) {
-  const start = source.indexOf(marker);
-  if (start < 0) return null;
-  let i = start + marker.length;
-  while (i < source.length && source[i] !== "{") i += 1;
-  if (i >= source.length) return null;
-  let depth = 0;
-  const objStart = i;
-  for (; i < source.length; i += 1) {
-    const ch = source[i];
-    if (ch === '"' || ch === "'") {
-      const q = ch;
-      i += 1;
-      while (i < source.length) {
-        if (source[i] === "\\") {
-          i += 2;
-          continue;
-        }
-        if (source[i] === q) break;
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === "{") depth += 1;
-    else if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) return source.slice(objStart, i + 1);
-    }
-  }
-  return null;
+const I18N_SEED_FILE = path.join(__dirname, "i18n-seed.json");
+
+function emptyI18nPayload() {
+  return { zhHant: {}, en: {} };
 }
 
-/** 与前端 docs/app.html 内 I18N_FALLBACK 同步；优先从该文件解析，避免维护两套键表。 */
-function readI18nFallbackFromClientHtml() {
-  try {
-    const candidates = ["app.html", "index.html"];
-    for (let i = 0; i < candidates.length; i++) {
-      const htmlPath = path.join(__dirname, "..", "docs", candidates[i]);
-      if (!fs.existsSync(htmlPath)) continue;
-      const html = fs.readFileSync(htmlPath, "utf8");
-      const objStr = extractJsObjectLiteralAfterMarker(html, "const I18N_FALLBACK = ");
-      if (!objStr) continue;
-      const parsed = Function('"use strict"; return (' + objStr + ");")();
-      if (
-        !parsed ||
-        typeof parsed !== "object" ||
-        !parsed.zhHant ||
-        !parsed.en ||
-        typeof parsed.zhHant !== "object" ||
-        typeof parsed.en !== "object"
-      ) {
-        continue;
-      }
-      return parsed;
-    }
-    return null;
-  } catch (e) {
-    return null;
-  }
-}
-
-/** docs/shared/stats-i18n-pack.js — 热力图/统计图表文案，与前端 Object.assign 一致 */
-function readStatsI18nPackFromFile() {
-  try {
-    const packPath = path.join(__dirname, "..", "docs", "shared", "stats-i18n-pack.js");
-    if (!fs.existsSync(packPath)) return null;
-    const src = fs.readFileSync(packPath, "utf8");
-    const m = src.match(/JmlStatsI18nPack\s*=\s*(\{[\s\S]*\})\s*;\s*\}\)\(/);
-    if (!m) return null;
-    const parsed = Function('"use strict"; return (' + m[1] + ");")();
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      !parsed.zhHant ||
-      !parsed.en ||
-      typeof parsed.zhHant !== "object" ||
-      typeof parsed.en !== "object"
-    ) {
-      return null;
-    }
-    return parsed;
-  } catch (e) {
-    return null;
-  }
-}
-
-function mergeStatsI18nPack(base) {
-  const pack = readStatsI18nPackFromFile();
-  if (!pack || !base) return base;
-  return {
-    zhHant: { ...base.zhHant, ...pack.zhHant },
-    en: { ...base.en, ...pack.en },
-  };
-}
-
-/** 仅当仓库内无 docs/index.html 时使用（例如只部署 server 目录）。 */
-function legacyDefaultI18nPayload() {
-  return {
-    zhHant: {
-      "lang.label": "語言",
-      "lang.zhHant": "繁體中文",
-      "lang.en": "English",
-      "lang.toggleAria": "切換語言",
-      "login.username.placeholder": "使用者名稱",
-      "login.password.placeholder": "密碼",
-      "login.submit": "登入",
-      "login.register": "註冊",
-      "login.guest": "遊客試玩",
-      "login.register.username.placeholder": "使用者名稱（2-13位，字母數字底線）",
-      "login.register.password.placeholder": "密碼（至少6位）",
-      "login.register.confirm.placeholder": "確認密碼",
-      "login.register.submit": "註冊",
-      "login.register.back": "返回登入",
-      "login.register.grade.aria": "年級",
-      "grade.placeholder": "請選擇年級",
-      "grade.preschool": "學前",
-      "grade.n": "{n}年級",
-      "grade.adult": "成人",
-      "login.hint": "登入/註冊需連網。可遊客試玩（僅本機保存，無需連網）。",
-      "login.version": "版本",
-      "home.group.arith": "四則運算",
-      "home.group.special": "拓展練習",
-      "home.group.numberSense": "數感練習",
-      "home.group.tools": "工具與統計",
-      "home.mode.level": "闖關模式",
-      "home.mode.training": "訓練模式",
-      "home.mode.survival": "生存挑戰",
-      "home.mode.expandBrackets": "拆括號",
-      "home.mode.memoryTraining": "記憶訓練",
-      "home.mode.primeComposite": "質數合數",
-      "home.mode.divisibility": "整除",
-      "home.mode.factorsMultiples": "因數倍數",
-      "home.mode.wrongbook": "錯題本",
-      "home.mode.stats": "數據統計",
-      "home.mode.ranking": "排行榜",
-      "home.mode.achievementWall": "成就牆",
-      "ranking.title": "排行榜",
-      "ranking.taskMaster": "任務達人",
-      "ranking.score": "等級榜",
-      "ranking.survival": "生存榜",
-      "ranking.levelClear": "闖關達人",
-      "ranking.primePerfect": "質數達人",
-      "ranking.divisibilityPerfect": "整除達人",
-      "ranking.streak": "耐力榜",
-      "ranking.combo": "連擊榜",
-      "stats.subtitle": "按難度統計的錯誤率與用時（基於最近 500 局）。",
-      "stats.level.select": "選擇難度：",
-      "stats.th.level": "難度",
-      "stats.th.attempts": "答題數",
-      "stats.th.errorRate": "錯誤率",
-      "stats.th.avgTime": "平均每題用時(秒)",
-      "wrongbook.title": "錯題本",
-      "wrongbook.subtitle": "以下是最新錯題，可自行複習。",
-      "wrongbook.practice": "錯題練習",
-      "wrongbook.studentAnswer": "學員答案：",
-      "wrongbook.correctAnswer": "正確答案：",
-      "wrongbook.badgeAria": "錯題 {n} 道",
-      "home.soon.expandBrackets": "拆括號：功能即將上線",
-      "home.soon.divisibility": "整除：功能即將上線",
-      "home.soon.factorsMultiples": "因數倍數：功能即將上線",
-      "home.soon.achievementWall": "成就牆：功能即將上線",
-      "home.soon.unitConversion": "單位換算：功能即將上線",
-      "expand.title": "拆括號",
-      "expand.subtitle": "20 題選擇題：全對可升級；錯 1 題在進度前沿可解鎖下一級。",
-      "expand.start": "開始挑戰",
-      "expand.next": "下一題",
-      "expand.explain": "解析",
-      "expand.recent": "最近十次拆括號",
-      "expand.th.datetime": "日期時間",
-      "expand.th.time": "用時",
-      "expand.th.wrong": "錯題",
-      "expand.th.level": "等級",
-      "expand.end.title": "本局結束",
-      "expand.end.time": "用時：",
-      "expand.end.level": "等級：",
-      "expand.end.wrong": "錯題：",
-      "expand.end.result": "結果：",
-      "expand.result.unlockNew": "解鎖新等級",
-      "expand.result.perfect": "完美",
-      "expand.result.keepGoing": "繼續加油",
-      "expand.choice.cannotRemoveBrackets": "此類情況無法去除括號",
-      "expand.level.L1": "一層括號、整數加減去括號（括號外為「+」或「−」，括號內兩項）。",
-      "expand.level.L2": "乘除去括號；括號與數字 k 之間僅「×」或「÷」，括號內兩數可為 +、−、×、÷。",
-      "expand.level.L3": "兩個括號並排（段間為「+」或「−」）；可含 a、b、x、y 與整數，只展開不計算。",
-      "expand.level.L4": "一層括號前係數 k，或雙係數兩段括號（±k1(…)±k2(…)）；分配與段間變號。",
-      "expand.level.L5": "單項×括號、(…)÷A、兩括號相乘三型（約 1∶1∶2）；可出現 xy 項。",
-      "ps.subtitle": "20 題：全對可升級；錯 1 題在進度前沿可解鎖下一級。",
-      "ps.difficultyLabel": "難度：",
-      "ps.levelSelectAria": "選擇平方數難度",
-      "ps.level.L1": "2～11 的平方",
-      "ps.level.L2": "2～20 的平方",
-      "ps.level.L3": "2～30 的平方",
-      "ps.recentTitle": "最近十次平方數",
-    },
-    en: {
-      "lang.label": "Language",
-      "lang.zhHant": "Traditional Chinese",
-      "lang.en": "English",
-      "lang.toggleAria": "Switch language",
-      "login.username.placeholder": "Username",
-      "login.password.placeholder": "Password",
-      "login.submit": "Sign In",
-      "login.register": "Register",
-      "login.guest": "Guest Demo",
-      "login.register.username.placeholder": "Username (2-13 chars: letters, numbers, underscore)",
-      "login.register.password.placeholder": "Password (at least 6 characters)",
-      "login.register.confirm.placeholder": "Confirm password",
-      "login.register.submit": "Create Account",
-      "login.register.back": "Back to Sign In",
-      "login.register.grade.aria": "Grade",
-      "grade.placeholder": "Select grade",
-      "grade.preschool": "Preschool",
-      "grade.n": "Grade {n}",
-      "grade.adult": "Adult",
-      "login.hint": "Login/Register requires internet. Guest demo is local-only and does not require internet.",
-      "login.version": "Version",
-      "home.group.arith": "Arithmetic",
-      "home.group.special": "Extended Practice",
-      "home.group.numberSense": "Number Sense",
-      "home.group.tools": "Tools & Stats",
-      "home.mode.level": "Levels",
-      "home.mode.training": "Practice",
-      "home.mode.survival": "Survival",
-      "home.mode.expandBrackets": "Brackets",
-      "home.mode.memoryTraining": "Memory training",
-      "home.mode.primeComposite": "Primes",
-      "home.mode.divisibility": "Divisibility",
-      "home.mode.factorsMultiples": "Factors & Multiples",
-      "home.mode.wrongbook": "Mistakes",
-      "home.mode.stats": "Stats",
-      "home.mode.ranking": "Ranks",
-      "home.mode.achievementWall": "Achievements",
-      "ranking.title": "Leaderboard",
-      "ranking.taskMaster": "Task Master",
-      "ranking.score": "Level Rank",
-      "ranking.survival": "Survival",
-      "ranking.levelClear": "Level Master",
-      "ranking.primePerfect": "Prime Master",
-      "ranking.divisibilityPerfect": "Divisibility Master",
-      "ranking.streak": "Streak",
-      "ranking.combo": "Combo",
-      "stats.subtitle": "Error rate and time by level (based on latest 500 runs).",
-      "stats.level.select": "Level:",
-      "stats.th.level": "Level",
-      "stats.th.attempts": "Attempts",
-      "stats.th.errorRate": "Error Rate",
-      "stats.th.avgTime": "Avg Time per Question (s)",
-      "wrongbook.title": "Wrongbook",
-      "wrongbook.subtitle": "Latest wrong questions for review.",
-      "wrongbook.practice": "Practice Wrong Questions",
-      "wrongbook.studentAnswer": "Your answer:",
-      "wrongbook.correctAnswer": "Correct:",
-      "wrongbook.badgeAria": "{n} wrong questions",
-      "home.soon.expandBrackets": "Expand Brackets: coming soon",
-      "home.soon.divisibility": "Divisibility: coming soon",
-      "home.soon.factorsMultiples": "Factors & Multiples: coming soon",
-      "home.soon.achievementWall": "Achievement Wall: coming soon",
-      "home.soon.unitConversion": "Unit Conversion: coming soon",
-      "expand.title": "Expand Brackets",
-      "expand.subtitle": "20 multiple-choice questions: perfect run levels up; 1 wrong at the frontier unlocks the next level.",
-      "expand.start": "Start",
-      "expand.next": "Next",
-      "expand.explain": "Explanation",
-      "expand.recent": "Last 10 Runs",
-      "expand.th.datetime": "Date/Time",
-      "expand.th.time": "Time",
-      "expand.th.wrong": "Wrong",
-      "expand.th.level": "Level",
-      "expand.end.title": "Session Complete",
-      "expand.end.time": "Time:",
-      "expand.end.level": "Level:",
-      "expand.end.wrong": "Wrong:",
-      "expand.end.result": "Result:",
-      "expand.result.unlockNew": "New level unlocked",
-      "expand.result.perfect": "Perfect",
-      "expand.result.keepGoing": "Keep going",
-      "expand.choice.cannotRemoveBrackets": "This type cannot remove brackets.",
-      "expand.level.L1": "One layer of parentheses; integers only (+/− outside; two terms inside).",
-      "expand.level.L2": "×/÷ outside parentheses only; inner pair uses +, −, ×, or ÷.",
-      "expand.level.L3": "Two groups side by side (+/− between); a, b, x, y and integers; expand only.",
-      "expand.level.L4": "Coefficient k before one group, or k1/k2 on two groups; distribute and sign rules.",
-      "expand.level.L5": "Three types: A×(…), (…)÷A, (…)×(…); about 1:1:2; xy terms allowed.",
-      "ps.subtitle": "20 questions: perfect run levels up; 1 wrong at the frontier unlocks the next level.",
-      "ps.difficultyLabel": "Difficulty:",
-      "ps.levelSelectAria": "Perfect squares level",
-      "ps.level.L1": "Squares 2–11",
-      "ps.level.L2": "Squares 2–20",
-      "ps.level.L3": "Squares 2–30",
-      "ps.recentTitle": "Last 10 square runs",
-    },
-  };
-}
-
-function defaultI18nPayload() {
-  const base = readI18nFallbackFromClientHtml() || legacyDefaultI18nPayload();
-  return mergeStatsI18nPack(base);
-}
-
-/** 仅存在于 docs/app.html I18N_FALLBACK，不进 i18n.json / 管理端。 */
-const BUILTIN_I18N_KEY_RE = /^home\.(mode\.|btn\.)/;
-
-function isBuiltinI18nKey(key) {
-  return BUILTIN_I18N_KEY_RE.test(String(key || "").trim());
-}
-
-function stripBuiltinI18nKeys(langObj) {
+function normalizeI18nLang(src) {
   const out = {};
-  if (!langObj || typeof langObj !== "object") return out;
-  Object.keys(langObj).forEach((k) => {
-    if (!isBuiltinI18nKey(k)) out[k] = langObj[k];
+  if (!src || typeof src !== "object") return out;
+  Object.keys(src).forEach((k) => {
+    const key = String(k || "").trim();
+    if (!key) return;
+    const val = src[k];
+    out[key] = typeof val === "string" ? val : String(val ?? "");
   });
   return out;
 }
 
-function stripBuiltinFromI18nPayload(payload) {
+function normalizeI18nPayload(input) {
+  const src = input && typeof input === "object" ? input : {};
   return {
-    zhHant: stripBuiltinI18nKeys(payload && payload.zhHant),
-    en: stripBuiltinI18nKeys(payload && payload.en),
+    zhHant: normalizeI18nLang(src.zhHant),
+    en: normalizeI18nLang(src.en),
   };
 }
 
-function normalizeI18nPayload(input) {
-  const base = defaultI18nPayload();
-  const out = { zhHant: { ...base.zhHant }, en: { ...base.en } };
-  if (!input || typeof input !== "object") {
-    return stripBuiltinFromI18nPayload(out);
+function readI18nSeed() {
+  try {
+    if (!fs.existsSync(I18N_SEED_FILE)) return emptyI18nPayload();
+    return normalizeI18nPayload(readJson(I18N_SEED_FILE, emptyI18nPayload()));
+  } catch (e) {
+    return emptyI18nPayload();
   }
+}
+
+/** 缺文件时用种子写入；已有文件只补缺键，不覆盖已存文案。 */
+function ensureI18nFile() {
+  const seed = readI18nSeed();
+  if (!fs.existsSync(I18N_FILE)) {
+    writeJson(I18N_FILE, seed);
+    return;
+  }
+  const raw = normalizeI18nPayload(readJson(I18N_FILE, emptyI18nPayload()));
+  let changed = false;
   ["zhHant", "en"].forEach((lang) => {
-    const src = input[lang];
-    if (!src || typeof src !== "object") return;
-    Object.keys(src).forEach((k) => {
-      const key = String(k || "").trim();
-      if (!key || isBuiltinI18nKey(key)) return;
-      const val = src[k];
-      out[lang][key] = typeof val === "string" ? val : String(val ?? "");
+    const seedLang = seed[lang] || {};
+    Object.keys(seedLang).forEach((key) => {
+      if (raw[lang][key] == null || raw[lang][key] === "") {
+        raw[lang][key] = seedLang[key];
+        changed = true;
+      }
     });
   });
-  return stripBuiltinFromI18nPayload(out);
+  if (changed) writeJson(I18N_FILE, raw);
 }
 
 function readManageableI18nFromDisk() {
-  const raw = readJson(I18N_FILE, {});
-  return normalizeI18nPayload(raw);
+  ensureI18nFile();
+  return normalizeI18nPayload(readJson(I18N_FILE, emptyI18nPayload()));
 }
 
 /** 總積分榜改名等級榜：线上 i18n.json 里旧文案在部署后自动对齐代码默认。 */
@@ -2755,7 +2470,7 @@ function needsScoreRankingI18nMigrate(value, key) {
 function migrateI18nScoreRankingLabels() {
   if (!fs.existsSync(I18N_FILE)) return;
   const raw = readJson(I18N_FILE, {});
-  const defaults = defaultI18nPayload();
+  const defaults = readI18nSeed();
   let changed = false;
   ["zhHant", "en"].forEach((lang) => {
     const src = raw[lang];
@@ -2846,7 +2561,7 @@ function needsTaskMasterMonthlyI18nMigrate(value, key) {
 function migrateI18nTaskMasterMonthly() {
   if (!fs.existsSync(I18N_FILE)) return;
   const raw = readJson(I18N_FILE, {});
-  const defaults = defaultI18nPayload();
+  const defaults = readI18nSeed();
   let changed = false;
   ["zhHant", "en"].forEach((lang) => {
     const src = raw[lang];
@@ -2884,7 +2599,7 @@ function needsDecimalD4D5I18nMigrate(value, key) {
 function migrateI18nDecimalD4D5Labels() {
   if (!fs.existsSync(I18N_FILE)) return;
   const raw = readJson(I18N_FILE, {});
-  const defaults = defaultI18nPayload();
+  const defaults = readI18nSeed();
   let changed = false;
   ["zhHant", "en"].forEach((lang) => {
     const src = raw[lang];
@@ -2904,10 +2619,65 @@ function migrateI18nDecimalD4D5Labels() {
   }
 }
 
+/** 热图九宫格文案曾只改仓库 pack，磁盘仍是旧句；仅当仍见旧标记时用种子覆盖 stats.*。 */
+function migrateI18nStatsFromSeed() {
+  if (!fs.existsSync(I18N_FILE)) return;
+  const raw = readJson(I18N_FILE, {});
+  const seed = readI18nSeed();
+  const zhLegend = String((raw.zhHant && raw.zhHant["stats.heat.legend.body"]) || "");
+  const stale =
+    zhLegend.includes("進入綠色帶") ||
+    zhLegend.includes("进入绿色带") ||
+    String((raw.zhHant && raw.zhHant["stats.training.reason.brushFixOrangeAcc"]) || "").includes("準<90");
+  if (!stale) return;
+  let changed = false;
+  ["zhHant", "en"].forEach((lang) => {
+    if (!raw[lang] || typeof raw[lang] !== "object") raw[lang] = {};
+    const seedLang = seed[lang] || {};
+    Object.keys(seedLang).forEach((key) => {
+      if (key.indexOf("stats.") !== 0) return;
+      if (raw[lang][key] === seedLang[key]) return;
+      raw[lang][key] = seedLang[key];
+      changed = true;
+    });
+  });
+  if (changed) {
+    writeJson(I18N_FILE, normalizeI18nPayload(raw));
+    console.log("[i18n] migrated stats copy to nine-grid seed");
+  }
+}
+
+/** 磁盘文案若被替换成 U+FFFD，用种子里的完整句子补回。 */
+function migrateI18nBrokenCharsFromSeed() {
+  if (!fs.existsSync(I18N_FILE)) return;
+  const raw = readJson(I18N_FILE, {});
+  const seed = readI18nSeed();
+  let changed = false;
+  ["zhHant", "en"].forEach((lang) => {
+    if (!raw[lang] || typeof raw[lang] !== "object") raw[lang] = {};
+    const seedLang = seed[lang] || {};
+    Object.keys(raw[lang]).forEach((key) => {
+      const cur = String(raw[lang][key] || "");
+      if (cur.indexOf("\uFFFD") < 0) return;
+      const next = seedLang[key];
+      if (typeof next !== "string" || !next || next.indexOf("\uFFFD") >= 0) return;
+      raw[lang][key] = next;
+      changed = true;
+    });
+  });
+  if (changed) {
+    writeJson(I18N_FILE, normalizeI18nPayload(raw));
+    console.log("[i18n] restored replacement-character copy from seed");
+  }
+}
+
+ensureI18nFile();
 migrateI18nScoreRankingLabels();
 migrateI18nRankingPublicTop20();
 migrateI18nTaskMasterMonthly();
 migrateI18nDecimalD4D5Labels();
+migrateI18nStatsFromSeed();
+migrateI18nBrokenCharsFromSeed();
 if (!fs.existsSync(AVATAR_ASSET_DIR)) {
   fs.mkdirSync(AVATAR_ASSET_DIR, { recursive: true });
 }
@@ -7765,7 +7535,7 @@ app.get("/api/admin/backup", (req, res) => {
   const users = readJson(USERS_FILE, { users: [] });
   const runs = runsStore.buildRunsObjectFromByUser();
   const settings = readJson(SETTINGS_FILE, { levels: [] });
-  const i18n = readJson(I18N_FILE, defaultI18nPayload());
+  const i18n = readManageableI18nFromDisk();
   const feedback = readFeedbackStore();
   const achievementsCatalog = readAchievementsCatalog();
   const gameGuide = fs.existsSync(GAME_GUIDE_FILE) ? readGameGuide() : null;

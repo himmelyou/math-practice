@@ -1876,15 +1876,410 @@
     }
   }
 
-  function i18nTextareaValue(id) {
-    var el = document.getElementById(id);
-    return el ? String(el.value || "") : "";
+  var I18N_GROUP_ORDER = [
+    'login',
+    'home',
+    'dailyTasks',
+    'game',
+    'stats',
+    'ranking',
+    'wrongbook',
+    'wrongPractice',
+    'expand',
+    'dec',
+    'div',
+    'fm',
+    'ps',
+    'prime',
+    'memoryTraining',
+    'monthlyReport',
+    'avatar',
+    'modal',
+    'toast',
+    'recent',
+    'grade',
+    'lang',
+    'softkbd',
+    'mode',
+    'display',
+    'guest',
+    'trial',
+    'error',
+    'api',
+    'dev',
+  ];
+
+  var I18N_GROUP_LABELS = {
+    login: '登录注册',
+    home: '首页',
+    dailyTasks: '每日任务',
+    game: '对局',
+    stats: '数据统计',
+    ranking: '排行榜',
+    wrongbook: '错题本',
+    wrongPractice: '错题练习',
+    expand: '拆括号',
+    dec: '小数运算',
+    div: '整除',
+    fm: '因数倍数',
+    ps: '平方数',
+    prime: '质数合数',
+    memoryTraining: '记忆训练',
+    monthlyReport: '月度报告',
+    avatar: '头像',
+    modal: '弹窗',
+    toast: '提示条',
+    recent: '最近记录',
+    grade: '年级',
+    lang: '语言',
+    softkbd: '数字键盘',
+    mode: '进行中模式名',
+    display: '显示名',
+    guest: '游客',
+    trial: '试用',
+    error: '通用错误',
+    api: '接口提示',
+    dev: '开发提示',
+  };
+
+  var I18N_SUBGROUP_LABELS = {
+    'dailyTasks.badge': '结果徽章',
+    'dailyTasks.done': '全部完成',
+    'dailyTasks.goal': '任务目标',
+    'dailyTasks.grade': '选择年级',
+    'dailyTasks.label': '任务名称',
+    'dailyTasks.over': '任务结算',
+    'dailyTasks.preview': '开打前预览',
+    'dailyTasks.prog': '进度文字',
+    'dec.level': '关卡说明',
+    'div.level': '关卡说明',
+    'expand.choice': '选项',
+    'expand.end': '结算页',
+    'expand.go': '过程提示',
+    'expand.level': '关卡说明',
+    'expand.result': '本局结果',
+    'expand.th': '记录表头',
+    'expand.ui': '界面',
+    'fm.level': '关卡说明',
+    'game.answer': '作答区',
+    'game.btn': '按钮',
+    'game.celebrate': '通关庆祝',
+    'game.display': '数字格式',
+    'game.feedback': '对错反馈',
+    'game.over': '本局结束',
+    'game.runDraft': '未完成局',
+    'game.status': '局内状态',
+    'game.subtitle': '模式说明',
+    'game.timer': '计时',
+    'game.training': '训练模式',
+    'home.avatar': '头像',
+    'home.badge': '角标',
+    'home.btn': '按钮',
+    'home.coach': '新手引导',
+    'home.contact': '联系我们',
+    'home.group': '模式分组',
+    'home.guide': '游戏说明入口',
+    'home.menu': '菜单',
+    'home.mode': '模式名称',
+    'home.playerLevel': '等级条',
+    'home.score': '积分',
+    'home.soon': '未开放提示',
+    'login.error': '错误提示',
+    'login.password': '密码框',
+    'login.register': '注册',
+    'login.username': '用户名框',
+    'memoryTraining.end': '结算页',
+    'memoryTraining.fail': '出题失败',
+    'memoryTraining.feedback': '对错反馈',
+    'memoryTraining.kind': '训练种类',
+    'memoryTraining.level': '关卡名',
+    'memoryTraining.prestart': '开打前',
+    'memoryTraining.prompt': '作答提示',
+    'memoryTraining.status': '局内状态',
+    'memoryTraining.th': '记录表头',
+    'modal.nickname': '修改昵称',
+    'modal.password': '修改密码',
+    'mode.running': '进行中',
+    'prime.btn': '按钮',
+    'prime.header': '题头',
+    'ps.level': '关卡说明',
+    'ranking.demo': '示例数据',
+    'ranking.gate': '上榜门槛',
+    'ranking.hint': '榜单说明',
+    'ranking.th': '表头',
+    'recent.th': '表头',
+    'recent.title': '标题',
+    'stats.cat': '分类名',
+    'stats.chart': '图表',
+    'stats.heat': '热图',
+    'stats.level': '难度选择',
+    'stats.report': '报表标题',
+    'stats.th': '表头',
+    'stats.training': '训练选关',
+    'wrongbook.tab': '分类页签',
+  };
+
+  var I18N_THIRD_LABELS = {
+    'home.contact.category': '反馈分类',
+    'home.coach.grade': '选年级',
+    'home.coach.level': '先闯关',
+    'home.coach.tasks': '每日任务',
+    'game.runDraft.mode': '模式名',
+    'ranking.hint.combo': '连击榜',
+    'ranking.hint.score': '等级榜',
+    'ranking.hint.survival': '生存榜',
+    'ranking.hint.levelClear': '闯关达人',
+    'ranking.hint.prime': '质数达人',
+    'ranking.hint.divisibility': '整除达人加载',
+    'ranking.hint.divisibilityPerfect': '整除达人',
+    'ranking.hint.streak': '耐力榜',
+    'ranking.hint.taskMaster': '任务达人',
+    'ranking.hint.tabLoading': '切换榜单加载中',
+    'stats.heat.legend': '图例',
+    'stats.training.reason': '选关原因',
+  };
+
+  var i18nOpenMap = {};
+  var i18nEditorBound = false;
+
+  function i18nMaps() {
+    if (!state.i18n || typeof state.i18n !== 'object') {
+      state.i18n = { zhHant: {}, en: {} };
+    }
+    if (!state.i18n.zhHant || typeof state.i18n.zhHant !== 'object') state.i18n.zhHant = {};
+    if (!state.i18n.en || typeof state.i18n.en !== 'object') state.i18n.en = {};
+    return state.i18n;
   }
 
-  function setI18nTextareaValue(id, obj) {
-    var el = document.getElementById(id);
-    if (!el) return;
-    el.value = JSON.stringify(obj || {}, null, 2);
+  function i18nAllKeys() {
+    var maps = i18nMaps();
+    var seen = {};
+    Object.keys(maps.zhHant).forEach(function (k) {
+      seen[k] = true;
+    });
+    Object.keys(maps.en).forEach(function (k) {
+      seen[k] = true;
+    });
+    return Object.keys(seen).sort();
+  }
+
+  function i18nPreview(text, fallback) {
+    var s = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!s) s = String(fallback || '');
+    if (s.length > 48) s = s.slice(0, 48) + '…';
+    return s;
+  }
+
+  function i18nGroupLabel(id) {
+    return I18N_GROUP_LABELS[id] || id;
+  }
+
+  function i18nSubgroupLabel(groupId, subId, sampleKey) {
+    var mapped = I18N_SUBGROUP_LABELS[groupId + '.' + subId];
+    if (mapped) return mapped;
+    var maps = i18nMaps();
+    var exact = maps.zhHant[groupId + '.' + subId];
+    if (exact) return i18nPreview(exact, subId);
+    if (sampleKey && maps.zhHant[sampleKey]) return i18nPreview(maps.zhHant[sampleKey], subId);
+    return subId;
+  }
+
+  function i18nThirdLabel(prefix, sampleKey) {
+    var mapped = I18N_THIRD_LABELS[prefix];
+    if (mapped) return mapped;
+    var maps = i18nMaps();
+    if (maps.zhHant[prefix]) return i18nPreview(maps.zhHant[prefix], prefix);
+    if (sampleKey && maps.zhHant[sampleKey]) return i18nPreview(maps.zhHant[sampleKey], prefix);
+    return prefix.split('.').pop();
+  }
+
+  function makeI18nFold(tagClass, foldId, title, count) {
+    var fold = document.createElement('details');
+    fold.className = tagClass;
+    fold.setAttribute('data-fold', foldId);
+    if (i18nOpenMap[foldId]) fold.open = true;
+    var sum = document.createElement('summary');
+    sum.textContent = title + '（' + count + '）';
+    fold.appendChild(sum);
+    var body = document.createElement('div');
+    body.className = 'jml-i18n-fold-body';
+    fold.appendChild(body);
+    return { fold: fold, body: body };
+  }
+
+  function makeI18nLeaf(key) {
+    var maps = i18nMaps();
+    var zh = maps.zhHant[key] != null ? String(maps.zhHant[key]) : '';
+    var en = maps.en[key] != null ? String(maps.en[key]) : '';
+    var fold = document.createElement('details');
+    fold.className = 'jml-i18n-leaf-fold';
+    fold.setAttribute('data-fold', 'leaf:' + key);
+    fold.setAttribute('data-i18n-leaf', key);
+    if (i18nOpenMap['leaf:' + key]) fold.open = true;
+    var sum = document.createElement('summary');
+    var title = document.createElement('span');
+    title.className = 'jml-i18n-leaf-title';
+    title.textContent = i18nPreview(zh, key);
+    var keyEl = document.createElement('span');
+    keyEl.className = 'jml-i18n-leaf-key';
+    keyEl.textContent = key;
+    sum.appendChild(title);
+    sum.appendChild(keyEl);
+    fold.appendChild(sum);
+
+    var fields = document.createElement('div');
+    fields.className = 'jml-i18n-leaf-fields';
+    [
+      { lang: 'zhHant', label: '繁體中文', value: zh },
+      { lang: 'en', label: 'English', value: en },
+    ].forEach(function (item) {
+      var wrap = document.createElement('label');
+      wrap.className = 'jml-i18n-leaf-field';
+      wrap.appendChild(document.createTextNode(item.label));
+      var ta = document.createElement('textarea');
+      ta.setAttribute('data-i18n-key', key);
+      ta.setAttribute('data-i18n-lang', item.lang);
+      ta.spellcheck = false;
+      ta.value = item.value;
+      ta.rows = item.value.indexOf('\n') >= 0 || item.value.length > 60 ? 4 : 2;
+      wrap.appendChild(ta);
+      fields.appendChild(wrap);
+    });
+    fold.appendChild(fields);
+    return fold;
+  }
+
+  function appendI18nLeaves(parent, keys) {
+    keys.forEach(function (key) {
+      parent.appendChild(makeI18nLeaf(key));
+    });
+  }
+
+  function renderI18nEditor() {
+    var root = document.getElementById('jml-i18n-root');
+    if (!root) return;
+    bindI18nEditorEvents();
+    root.innerHTML = '';
+    var keys = i18nAllKeys();
+    if (!keys.length) {
+      var empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = '还没有文案。';
+      root.appendChild(empty);
+      return;
+    }
+
+    var tree = {};
+    keys.forEach(function (key) {
+      var parts = key.split('.');
+      var g1 = parts[0] || key;
+      if (!tree[g1]) tree[g1] = { leaves: [], groups: {} };
+      if (parts.length <= 2) {
+        tree[g1].leaves.push(key);
+        return;
+      }
+      var g2 = parts[1];
+      if (!tree[g1].groups[g2]) tree[g1].groups[g2] = { leaves: [], groups: {} };
+      if (parts.length === 3) {
+        tree[g1].groups[g2].leaves.push(key);
+        return;
+      }
+      var g3 = parts[2];
+      if (!tree[g1].groups[g2].groups[g3]) tree[g1].groups[g2].groups[g3] = [];
+      tree[g1].groups[g2].groups[g3].push(key);
+    });
+
+    var groupIds = Object.keys(tree);
+    groupIds.sort(function (a, b) {
+      var ia = I18N_GROUP_ORDER.indexOf(a);
+      var ib = I18N_GROUP_ORDER.indexOf(b);
+      if (ia < 0) ia = 999;
+      if (ib < 0) ib = 999;
+      if (ia !== ib) return ia - ib;
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+
+    groupIds.forEach(function (g1) {
+      var node = tree[g1];
+      var count =
+        node.leaves.length +
+        Object.keys(node.groups).reduce(function (sum, g2) {
+          var sub = node.groups[g2];
+          return (
+            sum +
+            sub.leaves.length +
+            Object.keys(sub.groups).reduce(function (n, g3) {
+              return n + sub.groups[g3].length;
+            }, 0)
+          );
+        }, 0);
+      var made = makeI18nFold('jml-i18n-fold', 'g1:' + g1, i18nGroupLabel(g1), count);
+      appendI18nLeaves(made.body, node.leaves);
+      Object.keys(node.groups)
+        .sort()
+        .forEach(function (g2) {
+          var sub = node.groups[g2];
+          var thirdIds = Object.keys(sub.groups);
+          var subCount =
+            sub.leaves.length +
+            thirdIds.reduce(function (n, g3) {
+              return n + sub.groups[g3].length;
+            }, 0);
+          var sample = sub.leaves[0] || (thirdIds[0] && sub.groups[thirdIds[0]][0]) || '';
+          var subMade = makeI18nFold(
+            'jml-i18n-subfold',
+            'g2:' + g1 + '.' + g2,
+            i18nSubgroupLabel(g1, g2, sample),
+            subCount
+          );
+          appendI18nLeaves(subMade.body, sub.leaves);
+          thirdIds.sort().forEach(function (g3) {
+            var leafKeys = sub.groups[g3];
+            var thirdMade = makeI18nFold(
+              'jml-i18n-subfold',
+              'g3:' + g1 + '.' + g2 + '.' + g3,
+              i18nThirdLabel(g1 + '.' + g2 + '.' + g3, leafKeys[0]),
+              leafKeys.length
+            );
+            appendI18nLeaves(thirdMade.body, leafKeys);
+            subMade.body.appendChild(thirdMade.fold);
+          });
+          made.body.appendChild(subMade.fold);
+        });
+      root.appendChild(made.fold);
+    });
+  }
+
+  function bindI18nEditorEvents() {
+    var root = document.getElementById('jml-i18n-root');
+    if (!root || i18nEditorBound) return;
+    i18nEditorBound = true;
+    root.addEventListener(
+      'toggle',
+      function (e) {
+        var fold = e.target;
+        if (!fold || fold.tagName !== 'DETAILS') return;
+        var id = fold.getAttribute('data-fold');
+        if (!id) return;
+        i18nOpenMap[id] = !!fold.open;
+      },
+      true
+    );
+    root.addEventListener('input', function (e) {
+      var ta = e.target;
+      if (!ta || ta.tagName !== 'TEXTAREA') return;
+      var key = ta.getAttribute('data-i18n-key');
+      var lang = ta.getAttribute('data-i18n-lang');
+      if (!key || !lang) return;
+      var maps = i18nMaps();
+      if (!maps[lang]) maps[lang] = {};
+      maps[lang][key] = ta.value;
+      if (lang === 'zhHant') {
+        var leaf = ta.closest('[data-i18n-leaf]');
+        var title = leaf && leaf.querySelector('.jml-i18n-leaf-title');
+        if (title) title.textContent = i18nPreview(ta.value, key);
+      }
+    });
   }
 
   async function loadI18n() {
@@ -1892,8 +2287,7 @@
     try {
       var data = await apiFetch('/api/admin/i18n', { method: 'GET' });
       state.i18n = data && data.i18n ? data.i18n : { zhHant: {}, en: {} };
-      setI18nTextareaValue('jml-i18n-zhhant', state.i18n.zhHant || {});
-      setI18nTextareaValue('jml-i18n-en', state.i18n.en || {});
+      renderI18nEditor();
       setStatus('文案已加载', 'ok');
     } catch (e) {
       setStatus(e.message || '加载失败', 'err');
@@ -1901,24 +2295,13 @@
   }
 
   async function saveI18n() {
-    var zhRaw = i18nTextareaValue('jml-i18n-zhhant');
-    var enRaw = i18nTextareaValue('jml-i18n-en');
-    var zhObj;
-    var enObj;
-    try {
-      zhObj = zhRaw ? JSON.parse(zhRaw) : {};
-      enObj = enRaw ? JSON.parse(enRaw) : {};
-    } catch (e) {
-      setStatus('JSON 格式错误，请先修正文案内容', 'err');
-      return;
-    }
+    var maps = i18nMaps();
     setStatus('保存文案中…', '');
     try {
-      var payload = { i18n: { zhHant: zhObj || {}, en: enObj || {} } };
+      var payload = { i18n: { zhHant: maps.zhHant || {}, en: maps.en || {} } };
       var data = await apiFetch('/api/admin/i18n', { method: 'PUT', body: JSON.stringify(payload) });
       state.i18n = data && data.i18n ? data.i18n : payload.i18n;
-      setI18nTextareaValue('jml-i18n-zhhant', state.i18n.zhHant || {});
-      setI18nTextareaValue('jml-i18n-en', state.i18n.en || {});
+      renderI18nEditor();
       setStatus('文案已保存', 'ok');
     } catch (e) {
       setStatus(e.message || '保存失败', 'err');

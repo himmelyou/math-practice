@@ -411,11 +411,9 @@
 
   function rt(key) {
     var lang = getReportLang();
-    var pack = window.JmlStatsI18nPack || { zhHant: {}, en: {} };
     var cur = reportI18nRuntime[lang] && reportI18nRuntime[lang][key];
     if (cur) return cur;
-    if (pack[lang] && pack[lang][key]) return pack[lang][key];
-    if (pack.zhHant && pack.zhHant[key]) return pack.zhHant[key];
+    if (reportI18nRuntime.zhHant && reportI18nRuntime.zhHant[key]) return reportI18nRuntime.zhHant[key];
     return key;
   }
 
@@ -479,14 +477,13 @@
   }
 
   function loadReportI18n() {
-    return apiFetch('/api/i18n')
-      .then(function (d) {
-        if (d && d.ok && d.i18n) {
-          reportI18nRuntime.zhHant = d.i18n.zhHant || {};
-          reportI18nRuntime.en = d.i18n.en || {};
-        }
-      })
-      .catch(function () {});
+    return apiFetch('/api/i18n').then(function (d) {
+      if (!d || !d.ok || !d.i18n) {
+        throw new Error('i18n');
+      }
+      reportI18nRuntime.zhHant = d.i18n.zhHant || {};
+      reportI18nRuntime.en = d.i18n.en || {};
+    });
   }
 
   function apiBase() {
@@ -5166,20 +5163,28 @@
       bindEvents();
 
       var urlUser = getUserFromUrl();
-      // 深链：有 user 默认进数据分析；可用 ?tab= 覆盖
-      if (urlUser) {
-        void bootstrapDeepLink(urlUser);
-      } else {
-        var tabOnly = getTabFromUrl();
-        if (tabOnly && tabOnly !== 'overview') {
-          switchTab(tabOnly);
-        } else {
-          showOverviewTabChrome();
-        }
-      }
+      void loadReportI18n()
+        .then(function () {
+          // 深链：有 user 默认进数据分析；可用 ?tab= 覆盖
+          if (urlUser) {
+            void bootstrapDeepLink(urlUser);
+          } else {
+            var tabOnly = getTabFromUrl();
+            if (tabOnly && tabOnly !== 'overview') {
+              switchTab(tabOnly);
+            } else {
+              showOverviewTabChrome();
+            }
+          }
+          refreshReportAfterLangChange();
+        })
+        .catch(function () {
+          state.loadError =
+            getReportLang() === 'en' ? 'Could not load copy. Try again.' : '文案載入失敗，請稍後重試。';
+          showGlobalError();
+        });
 
       // 其余冷启动并行后台做
-      void loadReportI18n();
       void loadLevelCohort();
       loadUserList()
         .then(function () {
