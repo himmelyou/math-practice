@@ -28,9 +28,9 @@
         <button type="button" class="jml-btn" onclick="AdminAuth.logout()">退出会话</button>
       </div>
       <h1>文字管理审阅</h1>
-      <p class="muted">这里只列还需要你确认的建议。繁简混用已经直接修好，不再列在下面。</p>
+      <p class="muted">按线上现行文案重核。已经改好的条目不再列出，下面只留还需要你确认的建议。</p>
       <div class="jml-review-doc">
-        <p class="jml-review-note">审阅日期：2026-12-30。繁简问题已按繁体修好并写入文案库，包括闯关错两题提示、平方数 L4 名称、整除榜载入提示、热图样本与载入提示。首页 21 条 <code>home.btn.*</code> / <code>home.mode.*</code> 现已在线上文字库中。</p>
+        <p class="jml-review-note">复核时间：2026-12-30 晚。今天已改好并移出清单的包括：整除介绍补上 −5、因数倍数英文不再写选择题、小数 L5 名称、等级榜多数英文改成 Level rank、首页闯关英文改成 Level clear。繁简问题此前已修好。</p>
 
         <h2>1. 和现行规则或界面不一致</h2>
         <table>
@@ -39,34 +39,22 @@
           </thead>
           <tbody>
             <tr>
-              <td><code>div.intro</code></td>
-              <td>繁中只写答对 +5；英文同样只写 +5。</td>
-              <td>繁中补「答錯一題 −5 分」；英文补 <code>−5 per wrong</code>。</td>
-              <td>整除局内是对 +5、错 −5。</td>
-            </tr>
-            <tr>
-              <td><code>fm.intro</code></td>
-              <td>繁中已写 ±5；英文仍写 Y1–Y2 multiple choice, Y3–Y6 integer fill-in。</td>
-              <td>英文改成与繁中对齐：24 题填空，对 +5、错 −5。</td>
-              <td>因数倍数 Y1–Y6 现在都是填空。</td>
-            </tr>
-            <tr>
               <td><code>expand.subtitle</code></td>
-              <td>繁中写「全部答對就可以升級」，又写最高关错 1 题也能解锁；英文只有 “20 multiple-choice questions”。</td>
-              <td>繁中改成与其他专项一致：全对或只错 1 题可解锁。英文补上同样规则。</td>
-              <td>现行专项解锁是 0 错或仅 1 错。</td>
+              <td>繁中现为「每局20題選擇題」+「最難一關只錯 1 題也能解鎖」；英文补了同一句错 1 题规则。两边都没写 0 错也可解锁。</td>
+              <td>补上：全对或只错 1 题，都可以解锁下一关。英文同样写清。</td>
+              <td>拆括号和其他专项一样：前沿关 0 错或仅 1 错可解锁。</td>
             </tr>
             <tr>
-              <td><code>dec.level.L5</code> / <code>dec.level.L6</code></td>
-              <td>两档都叫「小數乘除小數」/ “Decimal × or ÷ decimal”。</td>
-              <td>L5 改为「單位分數與小數互化」/ “Unit fractions ↔ decimals”；L6 保持「小數乘除小數」。</td>
-              <td>题库 D5 是单位分数互化，D6 才是小数乘除小数。</td>
+              <td><code>ranking.hint.tabLoading.score</code></td>
+              <td>英文仍是 Total score · Loading…。同组 loading / fail / needNet / desc 已改成 Level rank。</td>
+              <td>改成 Level rank · Loading…。</td>
+              <td>这一条漏改了，和其他等级榜提示不一致。</td>
             </tr>
             <tr>
-              <td><code>ranking.hint.score.*</code> 英文</td>
-              <td>多数英文仍写 Total score；繁中和 <code>ranking.score</code> 已是「等級榜」/ Level Rank。<code>descFull</code> 英文已改成 Level rank。</td>
-              <td>英文 loading / fail / needNet / desc / tabLoading 都改成 Level rank，并写按总经验排序、显示等级。</td>
-              <td>现在这张榜是等级榜，按总经验排。</td>
+              <td><code>ranking.hint.score.desc</code> 英文</td>
+              <td>Level rank · Top 50 by points。</td>
+              <td>改成按总经验排序、显示等级，例如 Level rank · Top 50 by total XP。</td>
+              <td>等级榜按总经验排，不是按对局积分。</td>
             </tr>
             <tr>
               <td><code>ranking.th.totalScore</code></td>
@@ -82,20 +70,14 @@
             </tr>
             <tr>
               <td><code>home.coach.level.cta</code></td>
-              <td>英文 Challenge mode。</td>
-              <td>改成 Level clear，与首页和游戏说明一致。</td>
-              <td>同一模式现在有 Levels / Challenge / Level clear 三种叫法。</td>
-            </tr>
-            <tr>
-              <td><code>home.mode.level</code></td>
-              <td>英文 Levels。</td>
+              <td>英文仍是 Challenge mode。首页闯关英文已改成 Level clear。</td>
               <td>改成 Level clear。</td>
-              <td>Levels 太泛，学员不容易对上游戏说明里的 Level clear。</td>
+              <td>同一模式不要再用两种英文叫法。</td>
             </tr>
           </tbody>
         </table>
 
-        <h2>2. 用词和语气</h2>
+        <h2>2. 用词、语气和今天改动的副作用</h2>
         <table>
           <thead>
             <tr><th>键</th><th>现在</th><th>建议</th></tr>
@@ -106,11 +88,17 @@
               <td>英文 Almost done. {left} tries left today ({n}/3 fails).</td>
               <td>英文改成 This run is under 95%. {left} tries left today ({n}/3 fails).</td>
             </tr>
+            <tr>
+              <td><code>game.feedback.titleHtml</code> 等带 Html 的反馈句</td>
+              <td>今天已去掉 <code>&lt;span class='feedback-title'&gt;</code>，改成纯文本，例如「提示：」「答對！」「Correct!」。</td>
+              <td>若还要标题加粗，把 span 加回去；若就是想改成普通字重，可以维持现状。</td>
+            </tr>
           </tbody>
         </table>
+        <p>这些反馈句会写进 <code>innerHTML</code>。去掉标签后仍能显示，只是不再套用 <code>.feedback-title</code> 的加粗样式。</p>
 
         <h2>3. 学员能看到、但偏内部的说法</h2>
-        <p>热图曲线里仍有「常模」字样，例如 <code>stats.chart.cohortNoSample</code>、<code>stats.chart.cohortSampleN</code>。这两条的「樣本」已经改成繁体。若你希望学员页少用内部词，可改成「全體學員參考」一类说法。这不是对错问题，只供你决定。</p>
+        <p>热图曲线里仍有「常模」字样，例如 <code>stats.chart.cohortNoSample</code>、<code>stats.chart.cohortSampleN</code>。这两条的「樣本」已经是繁体。若你希望学员页少用内部词，可改成「全體學員參考」一类说法。这不是对错问题，只供你决定。</p>
 
         <h2>4. 库里还在、页面基本用不到的键</h2>
         <p>下面这些不影响当前主流程，可先留着。若以后要清理，建议整组一起看：</p>
@@ -123,7 +111,7 @@
 
         <h2>5. 这次没有改的</h2>
         <ul>
-          <li>第 1、2 节里还需要你确认的建议，没有直接改。</li>
+          <li>上面还需要你确认的建议，没有直接改线上文案。</li>
           <li>关卡年级名称仍以「年级设置」为准，不在文字管理里改。</li>
           <li>游戏说明正文不在本页，见「游戏说明审阅」。</li>
         </ul>
