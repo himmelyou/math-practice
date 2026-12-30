@@ -28,9 +28,9 @@
         <button type="button" class="jml-btn" onclick="AdminAuth.logout()">退出会话</button>
       </div>
       <h1>文字管理审阅</h1>
-      <p class="muted">这里只列建议，不会自动改线上文案。请你确认后再到「文字管理」里改并保存。</p>
+      <p class="muted">这里只列还需要你确认的建议。繁简混用已经直接修好，不再列在下面。</p>
       <div class="jml-review-doc">
-        <p class="jml-review-note">审阅日期：2026-12-30。对照的是当前产品规则和线上已存文案。首页 21 条 <code>home.btn.*</code> / <code>home.mode.*</code> 已补进种子和本地库；线上旧接口目前仍会丢掉这些键，部署新服务后才会出现在文字管理里。</p>
+        <p class="jml-review-note">审阅日期：2026-12-30。繁简问题已按繁体修好并写入文案库，包括闯关错两题提示、平方数 L4 名称、整除榜载入提示、热图样本与载入提示。首页 21 条 <code>home.btn.*</code> / <code>home.mode.*</code> 现已在线上文字库中。</p>
 
         <h2>1. 和现行规则或界面不一致</h2>
         <table>
@@ -88,44 +88,19 @@
             </tr>
             <tr>
               <td><code>home.mode.level</code></td>
-              <td>英文 Levels（本地/种子已有；线上尚未写入）。</td>
+              <td>英文 Levels。</td>
               <td>改成 Level clear。</td>
               <td>Levels 太泛，学员不容易对上游戏说明里的 Level clear。</td>
             </tr>
           </tbody>
         </table>
 
-        <h2>2. 繁简、用词和语气</h2>
+        <h2>2. 用词和语气</h2>
         <table>
           <thead>
             <tr><th>键</th><th>现在</th><th>建议</th></tr>
           </thead>
           <tbody>
-            <tr>
-              <td><code>game.feedback.levelTwoWrongsEnd</code></td>
-              <td>本关已错2题，欢迎再次挑战。</td>
-              <td>本關已錯 2 題，歡迎再次挑戰。</td>
-            </tr>
-            <tr>
-              <td><code>ps.level.L4</code></td>
-              <td>2/3/5 质因数的幂</td>
-              <td>2/3/5 質因數的冪</td>
-            </tr>
-            <tr>
-              <td><code>ranking.hint.tabLoading.divisibility</code></td>
-              <td>整除達人榜 · 加載中…</td>
-              <td>整除達人榜 · 載入中…</td>
-            </tr>
-            <tr>
-              <td><code>stats.chart.cohortNoSample</code></td>
-              <td>該等級暫無全體常模样本</td>
-              <td>該等級暫無全體常模樣本</td>
-            </tr>
-            <tr>
-              <td><code>stats.chart.cohortSampleN</code></td>
-              <td>常模样本（人數）n={n}</td>
-              <td>常模樣本（人數）n={n}</td>
-            </tr>
             <tr>
               <td><code>game.training.dailyRunFail</code></td>
               <td>英文 Almost done. {left} tries left today ({n}/3 fails).</td>
@@ -133,14 +108,9 @@
             </tr>
           </tbody>
         </table>
-        <p>上表两处「樣本」建议写成：</p>
-        <ul>
-          <li><code>stats.chart.cohortNoSample</code> → 該等級暫無全體常模樣本</li>
-          <li><code>stats.chart.cohortSampleN</code> → 常模樣本（人數）n={n}</li>
-        </ul>
 
         <h2>3. 学员能看到、但偏内部的说法</h2>
-        <p>热图曲线里仍有「常模」字样，例如 <code>stats.chart.cohortNoSample</code>、<code>stats.chart.cohortSampleN</code>。若你希望学员页少用内部词，可改成「全體學員參考」一类说法。这不是对错问题，只供你决定。</p>
+        <p>热图曲线里仍有「常模」字样，例如 <code>stats.chart.cohortNoSample</code>、<code>stats.chart.cohortSampleN</code>。这两条的「樣本」已经改成繁体。若你希望学员页少用内部词，可改成「全體學員參考」一类说法。这不是对错问题，只供你决定。</p>
 
         <h2>4. 库里还在、页面基本用不到的键</h2>
         <p>下面这些不影响当前主流程，可先留着。若以后要清理，建议整组一起看：</p>
@@ -153,7 +123,7 @@
 
         <h2>5. 这次没有改的</h2>
         <ul>
-          <li>没有改任何已保存的线上文案。</li>
+          <li>第 1、2 节里还需要你确认的建议，没有直接改。</li>
           <li>关卡年级名称仍以「年级设置」为准，不在文字管理里改。</li>
           <li>游戏说明正文不在本页，见「游戏说明审阅」。</li>
         </ul>
